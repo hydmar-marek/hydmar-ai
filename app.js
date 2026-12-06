@@ -444,8 +444,9 @@ function formularzPozycji(poz) {
    <label>Sekcja oferty<input id="p-sekcja" list="p-sekcje" value="${esc(poz.sekcja)}"><datalist id="p-sekcje">${sekcje.map(x => `<option value="${esc(x)}">`).join("")}</datalist></label>
    <p class="err" id="blad" hidden></p></form>`,
    `<button class="btn" data-close>Anuluj</button><button class="btn p" id="p-zapisz">${nowa ? "Dodaj i przelicz" : "Zapisz i przelicz"}</button>`);
-  const rysujProd = () => { const q = $("#p-szukaj").value.trim().toLowerCase(), r = $("#p-rodzaj").value;
-    $("#p-prod").innerHTML = (PROD || []).filter(p => (r === "urzadzenie" ? p.rodzaj === "urzadzenie" : p.rodzaj !== "urzadzenie") && (!q || p.nazwa.toLowerCase().includes(q)))
+  const rysujProd = () => { const q = $("#p-szukaj").value.trim(), r = $("#p-rodzaj").value;
+    const w = HSzukaj.filtruj((PROD || []).filter(p => r === "urzadzenie" ? p.rodzaj === "urzadzenie" : p.rodzaj !== "urzadzenie"), q, p => p.nazwa);
+    $("#p-prod").innerHTML = (w.trafione.length ? w.trafione : w.podobne)
       .slice(0, 60).map(p => `<option value="${esc(p.id)}" ${String(poz.produkt_id) === String(p.id) ? "selected" : ""}>${esc(p.nazwa)} (${esc(p.jm_bazowa)})</option>`).join(""); };
   const ustawJm = () => { const r = $("#p-rodzaj").value;
     if (r === "material" || r === "urzadzenie") { const p = (PROD || []).find(x => String(x.id) === $("#p-prod").value); if (p) { $("#p-jm").value = p.jm_bazowa; if (nowa || !$("#p-nazwa").value) $("#p-nazwa").value = p.nazwa.replace(/\s*\(FIKCYJN[AYE]\)/i, ""); } }
@@ -585,10 +586,14 @@ function cennik() {
   <p class="note" style="margin-top:12px">${UWAGA_DANE}Ceny zakupu nie są nadpisywane: każda nowa cena dopisuje się do historii, a oferty liczą koszt z najtańszej aktualnej ceny.</p>`;
 }
 function cnListaProduktow() {
-  const q = cnSzukaj.trim().toLowerCase();
-  const lista = CN.prod.filter(p => !cnKat || String(p.kategoria_id) === cnKat).filter(p => !q || [p.nazwa, p.producent, p.ean, cnKatN(p.kategoria_id), ...CN.pd.filter(x => String(x.produkt_id) === String(p.id)).map(x => x.kod_dostawcy + " " + x.nazwa_u_dostawcy)].join(" ").toLowerCase().includes(q));
+  const q = cnSzukaj.trim();
+  const zKat = CN.prod.filter(p => !cnKat || String(p.kategoria_id) === cnKat);
+  // madra wyszukiwarka (wyszukiwarka.js): 4-drogowy = 4D, 1" = 1 cal, piec = kociol, poczatki slow, literowki
+  const wynikSz = HSzukaj.filtruj(zKat, q, p => [p.nazwa, p.producent, p.ean, cnKatN(p.kategoria_id), ...CN.pd.filter(x => String(x.produkt_id) === String(p.id)).map(x => x.kod_dostawcy + " " + x.nazwa_u_dostawcy)].join(" "));
+  const podobne = !wynikSz.trafione.length && wynikSz.podobne.length, lista = podobne ? wynikSz.podobne.slice(0, 60) : wynikSz.trafione;
   return `<div class="bar"><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="cn-szukaj" type="search" placeholder="Szukaj: nazwa, kod hurtowni, producent…" value="${esc(cnSzukaj)}" aria-label="Szukaj produktu"></label>
    <select id="cn-kat" aria-label="Kategoria" class="sel"><option value="">Wszystkie kategorie</option>${CN.kat.map(k => `<option value="${esc(k.id)}" ${cnKat === String(k.id) ? "selected" : ""}>${esc(k.nazwa)}</option>`).join("")}</select></div>
+  ${podobne ? `<p class="note" style="margin:0 0 10px">Nie ma dokładnie „${esc(q)}” – pokazuję najbardziej podobne.</p>` : ""}
   <div class="card list"><div class="lh lh-cn lh-cnp"><span>Produkt</span><span>Najtańszy dostawca</span><span>Data ceny</span><span>Netto</span><span>Brutto (23%)</span></div>
   ${lista.map(p => { const n = cnNajlepsza(p.id);
     return `<button class="row row-cn row-cnp" data-cn-prod="${esc(p.id)}"><span class="who"><b>${esc(bezFikc(p.nazwa))}</b><small>${esc([cnKatN(p.kategoria_id), RODZ_PROD[p.rodzaj], p.producent].filter(Boolean).join(" · "))}${p.aktywny ? "" : " · nieaktywny"}</small></span>
@@ -768,7 +773,7 @@ async function cnOtworzDostawce(id) {
    ${fa.length ? `<h3 class="pd-h">Faktury</h3><table class="hist"><thead><tr><th>Data</th><th>Numer</th><th class="r">Netto</th><th class="r">Brutto</th></tr></thead><tbody>${fa.map(f => `<tr><td>${esc(f.data)}</td><td>${esc(f.numer)}</td><td class="r">${zl(f.suma_netto)}</td><td class="r">${zl(brutto(f.suma_netto))}</td></tr>`).join("")}</tbody></table>` : ""}`,
    `<button class="btn" data-cn-edytuj-dost="${esc(d.id)}" ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""} style="margin-right:auto">Edytuj dostawcę</button><button class="btn p" data-close>Zamknij</button>`);
   const sz = $("#ds-szukaj");
-  if (sz) sz.oninput = () => { const q = sz.value.trim().toLowerCase(); document.querySelectorAll(".ds-prod tbody tr").forEach(tr => { tr.hidden = !!q && !tr.innerText.toLowerCase().includes(q); }); };
+  if (sz) sz.oninput = () => { const q = HSzukaj.tokeny(sz.value); document.querySelectorAll(".ds-prod tbody tr").forEach(tr => { tr.hidden = q.length > 0 && HSzukaj.wynik("", tr.innerText, q) < 0.99; }); };
 }
 
 function cnFormDostawcy(d) {
