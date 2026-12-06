@@ -224,3 +224,77 @@ main{padding:28px clamp(16px,3.5vw,44px) 40px;max-width:1240px;width:100%}
 .rz-akcje .btn{min-height:44px;padding:0 12px;font-size:14px}
 @media(max-width:860px){.rz-dwa{grid-template-columns:minmax(0,1fr)}.rz-zdj{order:-1}}
 @media(max-width:520px){.rz-siatka{grid-template-columns:minmax(0,1fr)}.rz-fotki{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.rz-filtry{grid-template-columns:1fr 1fr}.rz-zdj-g .akcje{width:100%}.rz-zdj-g .akcje .btn{flex:1}.rz-dane,.rz-zdj{padding:14px}}
+
+/* KALENDARZ: miesiac (siatka 7x6), tydzien/dzien (siatka godzin, 48 px = 1 h), lista na telefonie */
+.kal-pasek{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:14px}
+.kal-nav{display:flex;gap:6px}
+.kal-nav .btn{min-height:42px;padding:0 14px}
+.kal-nav .btn[data-kal-krok]{font-size:22px;padding:0 12px}
+.kal-et{font-size:20px;flex:1;text-transform:capitalize;min-width:160px}
+.kal-leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:12px 0 18px;font-size:13px;color:var(--mut)}
+.kal-leg span{display:inline-flex;align-items:center;gap:6px}
+.kal-leg i,.kal-kropka{width:10px;height:10px;border-radius:3px;display:inline-block}
+.kal-chip{display:block;width:100%;text-align:left;border:0;border-left:3px solid var(--k);background:color-mix(in srgb,var(--k) 16%,var(--card));color:var(--ink);border-radius:5px;padding:2px 6px;font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+.kal-chip b{font-weight:600}
+.kal-chip.odw,.kal-ev.odw,.kal-w.odw b{text-decoration:line-through;opacity:.6}
+.kal-chip.wyk,.kal-ev.wyk{opacity:.6}
+.kal-mies{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+.kal-mies-n,.kal-mies-s{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.kal-mies-n span{padding:8px;font-size:12px;font-weight:600;color:var(--mut);text-align:center;border-bottom:1px solid var(--line)}
+.kal-dz{min-height:104px;padding:4px 5px 6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer}
+.kal-dz:nth-child(7n){border-right:0}
+.kal-dz.inny{background:color-mix(in srgb,var(--bg) 60%,var(--card))}
+.kal-dz.inny .kal-nr{opacity:.5}
+.kal-nr{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:13px;font-size:13px;font-weight:600}
+.kal-dz.dzis .kal-nr{background:var(--cu);color:#fff}
+.kal-wiecej{display:block;font-size:11px;color:var(--mut);font-weight:600;margin-top:2px;padding-left:4px}
+.kal-nad{outline:2px dashed var(--cu);outline-offset:-2px;background:color-mix(in srgb,var(--cu) 8%,transparent)}
+.kal-s{overflow:hidden}
+.kal-s-n,.kal-s-cd,.kal-s-g{display:grid;grid-template-columns:52px repeat(var(--dni),minmax(0,1fr))}
+.kal-s-n button{border:0;background:none;padding:8px 2px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--line)}
+.kal-s-n button b{font-size:17px;color:var(--ink);display:inline-block;min-width:28px;border-radius:14px}
+.kal-s-n button.dzis b{background:var(--cu);color:#fff}
+.kal-s-n>span{border-bottom:1px solid var(--line)}
+.kal-s-cd>span{font-size:10px;color:var(--mut);padding:4px;line-height:1.2;text-align:right}
+.kal-s-cd>div{min-height:30px;padding:0 3px 4px;border-left:1px solid var(--line)}
+.kal-s-cd{border-bottom:1px solid var(--line)}
+.kal-skala{position:relative}
+.kal-skala span{position:absolute;right:6px;transform:translateY(-50%);font-size:11px;color:var(--mut)}
+.kal-skala span:first-child{transform:none}
+.kal-kol{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 24px,color-mix(in srgb,var(--line) 45%,transparent) 24px 25px,transparent 25px 48px);cursor:copy}
+.kal-ev{position:absolute;margin:1px;border:0;border-left:3px solid var(--k);border-radius:6px;background:color-mix(in srgb,var(--k) 20%,var(--card));color:var(--ink);font-size:12px;line-height:1.3;text-align:left;padding:3px 6px;overflow:hidden;cursor:pointer}
+.kal-ev b{font-weight:600}
+.kal-ev small{display:block;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kal-teraz{position:absolute;left:0;right:0;height:2px;background:var(--warn);pointer-events:none}
+.kal-teraz::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:4px;background:var(--warn)}
+.kal-lista{display:grid;gap:10px}
+.kal-ld{padding:10px 12px}
+.kal-ld.dzis{border-color:var(--cu)}
+.kal-ld-n{border:0;background:none;padding:2px 0 6px;font-weight:600;text-transform:capitalize;color:var(--ink)}
+.kal-w{display:flex;align-items:center;gap:10px;width:100%;border:0;border-left:4px solid var(--k);background:color-mix(in srgb,var(--k) 9%,transparent);border-radius:8px;padding:8px 10px;margin:5px 0;text-align:left;color:var(--ink)}
+.kal-w-g{font-weight:600;font-size:14px;min-width:62px;font-variant-numeric:tabular-nums}
+.kal-w-t{flex:1;display:grid}
+.kal-w-t small{color:var(--mut);font-size:13px}
+.kal-najb{padding:14px 16px;margin-top:4px}
+.kal-najb h3{font-size:14px;color:var(--mut);margin:12px 0 2px;text-transform:capitalize}
+.kal-pulpit{margin-bottom:16px}
+.kal-sz-r{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-weight:600}
+.kal-przes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px}
+.kal-przes .btn{min-height:42px;padding:0 12px}
+.kal-rodz{display:flex;flex-wrap:wrap;gap:6px}
+.fl .kal-rodz label{display:block}
+.kal-rodz input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.kal-rodz span{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--line);border-left:4px solid var(--k);border-radius:8px;font-size:14px;cursor:pointer}
+.kal-rodz input:checked+span{background:color-mix(in srgb,var(--k) 18%,var(--card));border-color:var(--k);font-weight:600}
+.kal-rodz input:focus-visible+span{outline:3px solid var(--cu);outline-offset:2px}
+.kal-dt{display:flex;gap:6px}
+.kal-dt input[type=date]{flex:1.4}.kal-dt input[type=time]{flex:1}
+@media(max-width:700px){
+ .kal-pasek .seg{width:100%}.kal-pasek .seg button{flex:1}
+ .kal-et{order:-1;width:100%;flex:none;font-size:18px}
+ .kal-dz{min-height:64px;padding:2px}
+ .kal-chip{font-size:10px;padding:1px 3px;border-left-width:2px}
+ .kal-chip b{display:none}
+ .kal-nr{min-width:22px;height:22px;font-size:12px}
+ .kal-s-n,.kal-s-cd,.kal-s-g{grid-template-columns:44px repeat(var(--dni),minmax(0,1fr))}
+}

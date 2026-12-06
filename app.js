@@ -162,7 +162,7 @@ const IKONY = {
   kalendarz: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   realizacje: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M21 17l-5-5-8 7"/>',
   cennik: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>'};
-const MENU = [["pulpit", "Pulpit"], ["klienci", "Klienci"], ["oferty", "Oferty"], ["kalendarz", "Kalendarz", 1], ["realizacje", "Realizacje"], ["cennik", "Cennik"]];
+const MENU = [["pulpit", "Pulpit"], ["klienci", "Klienci"], ["oferty", "Oferty"], ["kalendarz", "Kalendarz"], ["realizacje", "Realizacje"], ["cennik", "Cennik"]];
 function uruchomPanel() {
   const em = esc(claims().email || "");
   $("#ekran").innerHTML = `<div class="app"><nav class="side" aria-label="Menu główne">
@@ -185,8 +185,9 @@ function pulpit() {
   const bezRodo = K.filter(k => !k.zgoda_rodo).length, g = teraz.getHours();
   return `${pasekMfa()}<div class="head"><div><h1>${g < 12 ? "Dzień dobry" : g < 18 ? "Cześć" : "Dobry wieczór"}, Marek</h1><p>${teraz.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })} · ${BAZA}</p></div>${przyciskDodaj()}</div>
   <div class="figs"><div class="card fig1 hero"><span>Klienci w bazie</span><b>${K.length}</b><small>aktywni</small></div><div class="card fig1"><span>Nowi w tym miesiącu</span><b>${ten}</b><small>${teraz.toLocaleDateString("pl-PL", { month: "long" })}</small></div><div class="card fig1"><span>Bez zgody RODO</span><b style="color:${bezRodo ? "var(--warn)" : "inherit"}">${bezRodo}</b><small>${bezRodo ? "do uzupełnienia" : "wszystko w porządku"}</small></div></div>
+  ${kalPulpit()}
   <div class="two"><section class="card"><h2>Ostatnio dodani klienci</h2><ul class="mini">${K.slice(0, 5).map(k => wiersz(k, false)).join("") || '<li class="note">Brak klientów.</li>'}</ul><p style="margin:6px 0 10px"><a href="#klienci" style="color:var(--cu2);font-weight:600">Wszyscy klienci →</a></p></section>
-  <section class="card"><h2>Na skróty</h2><ul class="mini steps"><li><a href="#oferty" style="color:var(--cu2);font-weight:600">Oferty i wyceny →</a></li><li><a href="#cennik" style="color:var(--cu2);font-weight:600">Cennik materiałów →</a></li><li><a href="#klienci" style="color:var(--cu2);font-weight:600">Klienci →</a></li></ul></section></div>`;
+  <section class="card"><h2>Na skróty</h2><ul class="mini steps"><li><a href="#kalendarz" style="color:var(--cu2);font-weight:600">Kalendarz →</a></li><li><a href="#oferty" style="color:var(--cu2);font-weight:600">Oferty i wyceny →</a></li><li><a href="#cennik" style="color:var(--cu2);font-weight:600">Cennik materiałów →</a></li><li><a href="#klienci" style="color:var(--cu2);font-weight:600">Klienci →</a></li></ul></section></div>`;
 }
 function klienci() {
   const q = szukaj.trim().toLowerCase();
@@ -205,12 +206,13 @@ function rysuj() {
   else if (widok === "oferty") m.innerHTML = ofertaId ? kartaOferty() : listaOfert();
   else if (widok === "cennik") m.innerHTML = cennik();
   else if (widok === "realizacje") m.innerHTML = realizacjeWidok();
+  else if (widok === "kalendarz") m.innerHTML = kalendarz();
   else m.innerHTML = `<div class="head"><div><h1>${esc(MENU.find(x => x[0] === widok)[1])}</h1><p>Moduł w przygotowaniu</p></div></div><div class="card soon"><h2>Wkrótce</h2><p class="note" style="font-size:15px">${OPISY[widok]}</p></div>`;
   document.querySelectorAll("#nav a").forEach(a => a.dataset.v === widok ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
 }
 async function trasa(pobierz) {
   const h = location.hash.slice(1); widok = MENU.some(x => x[0] === h) ? h : "pulpit";
-  if (pobierz) { try { await pobierzKlientow(); if (widok === "oferty") await pobierzOferty(); if (widok === "cennik") await pobierzCennik(); if (widok === "realizacje") await rzOdswiezListe(); } catch (e) { pokaz(e.message); } }
+  if (pobierz) { try { await pobierzKlientow(); if (widok === "oferty") await pobierzOferty(); if (widok === "cennik") await pobierzCennik(); if (widok === "realizacje") await rzOdswiezListe(); if (widok === "kalendarz" || widok === "pulpit") await Promise.all([kalPobierz(), widok === "kalendarz" && !O.length ? pobierzOferty() : null, widok === "kalendarz" && !RZ.length ? rzPobierz() : null]); } catch (e) { pokaz(e.message); } }
   rysuj();
 }
 
@@ -293,7 +295,7 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => { const id = e.target.id; if (id === "szukaj" || id === "cn-szukaj") { if (id === "szukaj") szukaj = e.target.value; else cnSzukaj = e.target.value; const p = e.target.selectionStart; rysuj(); const s = $("#" + id); s.focus(); s.setSelectionRange(p, p); } });
 document.addEventListener("keydown", e => { if (e.key === "Escape") zamknij(); });
 window.addEventListener("hashchange", () => { ofertaId = null; rzId = null; trasa(true); });
-const odswiezJesliWidoczny = () => { if (S && $("#main") && document.visibilityState === "visible" && !$("#sheet").classList.contains("on") && !ofertaId && !rzBlokada()) trasa(true); };
+const odswiezJesliWidoczny = () => { if (S && $("#main") && document.visibilityState === "visible" && !$("#sheet").classList.contains("on") && !ofertaId && !rzBlokada() && !kalPrzeciaganie) trasa(true); };
 document.addEventListener("visibilitychange", odswiezJesliWidoczny);
 setInterval(odswiezJesliWidoczny, 30000);
 
@@ -1132,6 +1134,366 @@ document.addEventListener("change", e => {
   if (t.id === "rz-do") { rzDo = t.value; rysuj(); }
 });
 document.addEventListener("input", e => { if (e.target.id === "rz-szukaj") { rzSzukaj = e.target.value; const p = e.target.selectionStart; rysuj(); const s = $("#rz-szukaj"); s.focus(); s.setSelectionRange(p, p); } });
+
+
+// ================================================================ MODUL KALENDARZA
+// Wspolny harmonogram HYDMAR: tabela wydarzenia (P11). Widok miesiaca, tygodnia i dnia, przesuwanie przeciaganiem
+// (komputer) albo przyciskami (telefon), przypomnienia: w panelu (Pulpit, powiadomienie gdy panel otwarty) i plik .ics
+// z alarmem do kalendarza w telefonie. Zapis tylko z MFA - egzekwuje baza (RLS).
+let KAL = [], kalWidok = "", kalData = null, kalPrzeciaganie = false, kalPobrano = 0;
+const KAL_R = { wizja: ["Wizja lokalna", "#2f7fb5"], wycena: ["Wycena", "#8a5cc2"], montaz: ["Montaż", "#c26a32"], serwis: ["Serwis", "#1d7a4f"], odbior: ["Odbiór", "#b8860b"], inne: ["Inne", "#6b7785"] };
+const KAL_ST = { zaplanowane: "Zaplanowane", wykonane: "Wykonane", odwolane: "Odwołane" };
+const KAL_PRZ = [["", "bez przypomnienia"], ["0", "w chwili rozpoczęcia"], ["15", "15 min wcześniej"], ["30", "30 min wcześniej"], ["60", "1 godz. wcześniej"], ["120", "2 godz. wcześniej"], ["1440", "1 dzień wcześniej"], ["2880", "2 dni wcześniej"], ["10080", "tydzień wcześniej"]];
+const KAL_DNI = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"], KAL_H = 48;
+const kDz = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const kPlus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes());
+const kPon = d => kPlus(kDz(d), -((d.getDay() + 6) % 7));
+const kKlucz = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const kZKlucza = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+const kGodz = d => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+const kDzis = () => kDz(new Date());
+const kTel = () => matchMedia("(max-width:700px)").matches;
+const kP = e => new Date(e.poczatek), kK = e => new Date(e.koniec);
+// koniec wydarzenia calodniowego jest wylaczny (00:00 dnia po ostatnim dniu)
+const kOstatniDzien = e => e.caly_dzien ? kDz(new Date(kK(e).getTime() - 1)) : kDz(kK(e));
+const kWielodniowe = e => e.caly_dzien || kKlucz(kDz(kP(e))) !== kKlucz(kOstatniDzien(e));
+const kWDniu = (e, d) => { const s = kDz(d), k = kPlus(s, 1), p = kP(e), q = kK(e); return p < k && (q > s || (q.getTime() === p.getTime() && p >= s)); };
+const kDniaWyd = d => KAL.filter(e => kWDniu(e, d)).sort((a, b) => (b.caly_dzien - a.caly_dzien) || kP(a) - kP(b));
+const kDataTxt = d => d.toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "short" });
+function kOkres(e) {
+  const p = kP(e), q = kK(e), ost = kOstatniDzien(e);
+  if (e.caly_dzien) return kKlucz(p) === kKlucz(ost) ? `${kDataTxt(p)}, cały dzień` : `${kDataTxt(p)} – ${kDataTxt(ost)} (${Math.round((ost - kDz(p)) / 864e5) + 1} dni)`;
+  if (kKlucz(p) === kKlucz(q)) return `${kDataTxt(p)}, ${kGodz(p)}–${kGodz(q)}`;
+  return `${kDataTxt(p)} ${kGodz(p)} – ${kDataTxt(q)} ${kGodz(q)}`;
+}
+const kKolor = e => (KAL_R[e.rodzaj] || KAL_R.inne)[1];
+const kKlasa = e => e.status === "odwolane" ? " odw" : e.status === "wykonane" ? " wyk" : "";
+
+async function kalPobierz() {
+  const od = new Date(); od.setFullYear(od.getFullYear() - 1);
+  KAL = await zapytanie(`/rest/v1/wydarzenia?select=*&koniec=gte.${encodeURIComponent(od.toISOString())}`) || [];
+  kalPobrano = Date.now(); kalPrzypomnienia();
+}
+
+// ---------------- widoki
+function kalendarz() {
+  if (!kalWidok) kalWidok = kTel() ? "dzien" : "miesiac";
+  if (!kalData) kalData = kDzis();
+  const d = kalData;
+  const etykieta = kalWidok === "miesiac" ? d.toLocaleDateString("pl-PL", { month: "long", year: "numeric" })
+    : kalWidok === "tydzien" ? (() => { const a = kPon(d), b = kPlus(a, 6); return `${a.getDate()}${a.getMonth() !== b.getMonth() ? " " + a.toLocaleDateString("pl-PL", { month: "short" }) : ""} – ${b.getDate()} ${b.toLocaleDateString("pl-PL", { month: "short", year: "numeric" })}`; })()
+    : d.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const powiad = "Notification" in window && Notification.permission === "default";
+  return `${pasekMfa()}<div class="head"><div><h1>Kalendarz</h1><p>Wspólny harmonogram HYDMAR · ${KAL.filter(e => e.status === "zaplanowane" && kK(e) >= new Date()).length} zaplanowanych</p></div><div class="akcje">${powiad ? `<button class="btn" data-kal-powiad>🔔 Powiadomienia</button>` : ""}<button class="btn" data-odswiez>Odśwież</button>${przyciskNoweWyd()}</div></div>
+  <div class="kal-pasek"><div class="kal-nav"><button class="btn" data-kal-krok="-1" aria-label="Wcześniej">‹</button><button class="btn" data-kal-dzis>Dziś</button><button class="btn" data-kal-krok="1" aria-label="Później">›</button></div>
+   <h2 class="kal-et">${esc(etykieta)}</h2>
+   <div class="seg" role="group" aria-label="Widok kalendarza">${[["miesiac", "Miesiąc"], ["tydzien", "Tydzień"], ["dzien", "Dzień"]].map(([v, t]) => `<button data-kal-widok="${v}" aria-pressed="${kalWidok === v}">${t}</button>`).join("")}</div></div>
+  ${kalWidok === "miesiac" ? kalMiesiac() : kalWidok === "tydzien" ? (kTel() ? kalTydzienLista() : kalSiatka(Array.from({ length: 7 }, (_, i) => kPlus(kPon(d), i)))) : kalSiatka([kDz(d)])}
+  <div class="kal-leg">${Object.entries(KAL_R).map(([k, [t, c]]) => `<span><i style="background:${c}"></i>${t}</span>`).join("")}</div>
+  ${kalNajblizsze(14, "Najbliższe 14 dni")}`;
+}
+const przyciskNoweWyd = () => `<button class="btn p" data-kal-nowe ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Nowe wydarzenie</button>`;
+const kChip = (e, dzien) => `<button class="kal-chip${kKlasa(e)}" style="--k:${kKolor(e)}" data-kal-wyd="${esc(e.id)}" ${aal2() ? `draggable="true" data-kal-z="${dzien}"` : ""} title="${esc(kOkres(e) + " · " + e.tytul)}">${!e.caly_dzien && kKlucz(kP(e)) === dzien ? `<b>${kGodz(kP(e))}</b> ` : ""}${esc(e.tytul)}</button>`;
+function kalMiesiac() {
+  const d = kalData, start = kPon(new Date(d.getFullYear(), d.getMonth(), 1)), dzis = kKlucz(kDzis()), max = kTel() ? 2 : 3;
+  let h = `<div class="kal-mies"><div class="kal-mies-n">${KAL_DNI.map(x => `<span>${x}</span>`).join("")}</div><div class="kal-mies-s">`;
+  for (let i = 0; i < 42; i++) {
+    const dz = kPlus(start, i), k = kKlucz(dz), w = kDniaWyd(dz);
+    h += `<div class="kal-dz${dz.getMonth() !== d.getMonth() ? " inny" : ""}${k === dzis ? " dzis" : ""}" data-kal-drop="${k}" data-kal-dzien="${k}"><span class="kal-nr">${dz.getDate()}</span>${w.slice(0, max).map(e => kChip(e, k)).join("")}${w.length > max ? `<span class="kal-wiecej">+${w.length - max}</span>` : ""}</div>`;
+  }
+  return h + "</div></div>";
+}
+function kalTydzienLista() {
+  const a = kPon(kalData), dzis = kKlucz(kDzis());
+  return `<div class="kal-lista">${Array.from({ length: 7 }, (_, i) => kPlus(a, i)).map(d => { const w = kDniaWyd(d), k = kKlucz(d); return `<section class="card kal-ld${k === dzis ? " dzis" : ""}"><button class="kal-ld-n" data-kal-dzien="${k}">${esc(d.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" }))}</button>${w.map(e => kWiersz(e, k)).join("") || `<p class="note">Brak wydarzeń.</p>`}</section>`; }).join("")}</div>`;
+}
+const kWiersz = (e, k) => `<button class="kal-w${kKlasa(e)}" style="--k:${kKolor(e)}" data-kal-wyd="${esc(e.id)}"><span class="kal-w-g">${e.caly_dzien || (k && kWielodniowe(e) && kKlucz(kP(e)) !== k) ? "cały dzień" : kGodz(kP(e))}</span><span class="kal-w-t"><b>${esc(e.tytul)}</b><small>${esc((KAL_R[e.rodzaj] || KAL_R.inne)[0])}${e.klient_id ? " · " + esc(nazwaKlienta(e.klient_id)) : ""}${e.adres ? " · " + esc(e.adres) : ""}</small></span>${e.status !== "zaplanowane" ? `<span class="tag ${e.status === "odwolane" ? "n" : ""}">${KAL_ST[e.status]}</span>` : ""}</button>`;
+function kalSiatka(dni) {
+  const czas = dni.flatMap(d => kDniaWyd(d).filter(e => !kWielodniowe(e)));
+  let h0 = 6, h1 = 21;
+  for (const e of czas) { h0 = Math.min(h0, kP(e).getHours()); h1 = Math.max(h1, Math.min(24, kK(e).getHours() + (kK(e).getMinutes() ? 1 : 0))); }
+  const dzis = kKlucz(kDzis()), teraz = new Date(), ed = aal2();
+  const n = `<div class="kal-s-n"><span></span>${dni.map(d => `<button data-kal-dzien="${kKlucz(d)}" class="${kKlucz(d) === dzis ? "dzis" : ""}">${KAL_DNI[(d.getDay() + 6) % 7]} <b>${d.getDate()}</b></button>`).join("")}</div>`;
+  const cd = `<div class="kal-s-cd"><span>cały<br>dzień</span>${dni.map(d => { const k = kKlucz(d); return `<div data-kal-drop="${k}">${kDniaWyd(d).filter(kWielodniowe).map(e => kChip(e, k)).join("")}</div>`; }).join("")}</div>`;
+  const kol = dni.map(d => {
+    const k = kKlucz(d), w = kDniaWyd(d).filter(e => !kWielodniowe(e)).sort((a, b) => kP(a) - kP(b));
+    // ukladanie nakladajacych sie wydarzen obok siebie
+    const tory = [], grupy = []; let g = null, gKon = 0;
+    for (const e of w) {
+      const p = kP(e).getTime(), q = Math.max(kK(e).getTime(), p + 15 * 60000);
+      if (!g || p >= gKon) { g = []; grupy.push(g); gKon = 0; tory.length = 0; }
+      let t = tory.findIndex(x => x <= p); if (t < 0) { t = tory.length; tory.push(0); }
+      tory[t] = q; gKon = Math.max(gKon, q); g.push([e, t]); g.tor = tory.length;
+    }
+    const el = grupy.flatMap(gr => gr.map(([e, t]) => {
+      const p = kP(e), q = kK(e), top = ((p.getHours() - h0) * 60 + p.getMinutes()) / 60 * KAL_H, wys = Math.max(22, (q - p) / 36e5 * KAL_H - 2), szer = 100 / gr.tor;
+      return `<button class="kal-ev${kKlasa(e)}" style="--k:${kKolor(e)};top:${top}px;height:${wys}px;left:${t * szer}%;width:calc(${szer}% - 3px)" data-kal-wyd="${esc(e.id)}" ${ed ? `draggable="true" data-kal-z="${k}"` : ""}><b>${kGodz(p)}–${kGodz(q)}</b> ${esc(e.tytul)}${wys > 50 && e.adres ? `<small>${esc(e.adres)}</small>` : ""}</button>`;
+    })).join("");
+    const linia = k === dzis && teraz.getHours() >= h0 && teraz.getHours() < h1 ? `<i class="kal-teraz" style="top:${((teraz.getHours() - h0) * 60 + teraz.getMinutes()) / 60 * KAL_H}px"></i>` : "";
+    return `<div class="kal-kol" data-kal-kol="${k}" data-h0="${h0}" style="height:${(h1 - h0) * KAL_H}px">${el}${linia}</div>`;
+  }).join("");
+  const skala = Array.from({ length: h1 - h0 }, (_, i) => `<span style="top:${i * KAL_H}px">${String(h0 + i).padStart(2, "0")}:00</span>`).join("");
+  return `<div class="card kal-s" style="--dni:${dni.length}">${n}${cd}<div class="kal-s-g"><div class="kal-skala" style="height:${(h1 - h0) * KAL_H}px">${skala}</div>${kol}</div></div>
+   ${ed ? `<p class="note">${kTel() ? "Dotknij pustego miejsca, żeby dodać wydarzenie o tej godzinie." : "Kliknij puste miejsce, żeby dodać wydarzenie. Przeciągnij wydarzenie, żeby zmienić termin."}</p>` : ""}`;
+}
+function kalNajblizsze(dni, tytul) {
+  const teraz = new Date(), gr = kPlus(kDzis(), dni + 1);
+  const w = KAL.filter(e => e.status === "zaplanowane" && kK(e) >= teraz && kP(e) < gr).sort((a, b) => kP(a) - kP(b));
+  if (!w.length) return `<section class="card kal-najb"><h2>${tytul}</h2><p class="note">Brak zaplanowanych wydarzeń.</p></section>`;
+  const grupy = {}; for (const e of w) { const k = kKlucz(kP(e) < kDzis() ? kDzis() : kDz(kP(e))); (grupy[k] = grupy[k] || []).push(e); }
+  const nazwaDnia = k => { const r = Math.round((kZKlucza(k) - kDzis()) / 864e5); return r === 0 ? "Dziś" : r === 1 ? "Jutro" : kZKlucza(k).toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" }); };
+  return `<section class="card kal-najb"><h2>${tytul}</h2>${Object.entries(grupy).map(([k, l]) => `<h3>${esc(nazwaDnia(k))}</h3>${l.map(e => kWiersz(e, k)).join("")}`).join("")}</section>`;
+}
+
+// ---------------- szczegoly wydarzenia
+function kalSzczegoly(id) {
+  const e = KAL.find(x => String(x.id) === String(id)); if (!e) return;
+  const ed = aal2(), p = (et, w) => w ? `<dt>${et}</dt><dd>${w}</dd>` : "";
+  const of = O.find(o => String(o.id) === String(e.oferta_id)), rz = RZ.find(r => String(r.id) === String(e.realizacja_id));
+  const prz = KAL_PRZ.find(x => x[0] === (e.przypomnienie_min == null ? "" : String(e.przypomnienie_min)));
+  otworz(e.tytul, `<p class="kal-sz-r"><span class="kal-kropka" style="background:${kKolor(e)}"></span>${esc((KAL_R[e.rodzaj] || KAL_R.inne)[0])}${e.status !== "zaplanowane" ? ` · <span class="tag ${e.status === "odwolane" ? "n" : ""}">${KAL_ST[e.status]}</span>` : ""}</p>
+   <dl class="dl">${p("Termin", esc(kOkres(e)))}${p("Klient", e.klient_id && esc(nazwaKlienta(e.klient_id)))}
+   ${p("Telefon", e.telefon && `<a class="lnk" href="tel:${esc(e.telefon.replace(/[^\d+]/g, ""))}">${esc(e.telefon)}</a>`)}
+   ${p("Adres", e.adres && `${esc(e.adres)} <a class="lnk" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.adres)}" target="_blank" rel="noopener noreferrer">nawiguj ↗</a>`)}
+   ${p("Oferta", e.oferta_id && `<button class="lnk" data-kal-oferta="${esc(e.oferta_id)}">${esc(of ? of.numer + " – " + of.tytul : "oferta nr " + e.oferta_id)} →</button>`)}
+   ${p("Realizacja", e.realizacja_id && `<button class="lnk" data-kal-realizacja="${esc(e.realizacja_id)}">${esc(rz ? rz.tytul : "realizacja nr " + e.realizacja_id)} →</button>`)}
+   ${p("Przypomnienie", prz && e.przypomnienie_min != null && esc(prz[1]))}${p("Opis", e.opis && `<span class="rz-tekst">${esc(e.opis)}</span>`)}${p("Notatki", e.notatki && `<span class="rz-tekst">${esc(e.notatki)}</span>`)}</dl>
+   ${ed ? `<div class="kal-przes"><span class="note">Przesuń:</span><button class="btn" data-kal-przes="-1">−1 dzień</button><button class="btn" data-kal-przes="1">+1 dzień</button><button class="btn" data-kal-przes="7">+1 tydzień</button></div>` : ""}
+   <p class="err" id="kal-sb" hidden></p>`,
+   `<button class="btn" data-kal-ics="${esc(e.id)}">📅 Do kalendarza w telefonie</button>${ed && e.status === "zaplanowane" ? `<button class="btn" data-kal-wykonane>✓ Wykonane</button>` : ""}<button class="btn p" data-kal-edytuj ${ed ? "" : "disabled title=\"Wymaga kodu MFA\""}>Edytuj</button>`);
+  const blad = t => { const b = $("#kal-sb"); b.textContent = t; b.hidden = false; };
+  document.querySelectorAll("[data-kal-przes]").forEach(b => b.onclick = async () => { try { await kalPrzesun(e, Number(b.dataset.kalPrzes) * 1440); kalSzczegoly(e.id); } catch (er) { blad(er.message); } });
+  const wyk = $("[data-kal-wykonane]"); if (wyk) wyk.onclick = async () => { try { await kalZmien(e.id, { status: "wykonane" }); await kalPobierz(); rysuj(); kalSzczegoly(e.id); pokaz("Oznaczono jako wykonane."); } catch (er) { blad(er.message); } };
+  $("[data-kal-edytuj]").onclick = () => kalFormularz(e);
+}
+async function kalZmien(id, zm) {
+  const w = await zapytanie(`/rest/v1/wydarzenia?id=eq.${encodeURIComponent(id)}&select=id`, { metoda: "PATCH", body: zm, naglowki: { Prefer: "return=representation" } });
+  if (!Array.isArray(w) || w.length !== 1) throw new Error("Baza nie zapisała zmiany (brak uprawnień). Potrzebny jest kod MFA.");
+}
+// przesuniecie o minuty (z zachowaniem dlugosci); "Cofnij" w komunikacie przywraca poprzedni termin
+async function kalPrzesun(e, minuty, nowyPoczatek) {
+  const p = kP(e), q = kK(e), np = nowyPoczatek || new Date(p.getTime() + minuty * 60000);
+  // dni kalendarzowe (zmiana czasu letni/zimowy): przesuwamy po dacie lokalnej, nie o 24 h
+  const dni = Math.round((kDz(np) - kDz(p)) / 864e5);
+  const zP = nowyPoczatek || (minuty % 1440 === 0 ? kPlus(p, dni) : np), zK = minuty % 1440 === 0 && !nowyPoczatek ? kPlus(q, dni) : new Date(q.getTime() + (zP - p));
+  if (zP.getTime() === p.getTime()) return;
+  const stare = { poczatek: e.poczatek, koniec: e.koniec };
+  await kalZmien(e.id, { poczatek: zP.toISOString(), koniec: zK.toISOString() });
+  await kalPobierz(); rysuj();
+  pokaz(`Przesunięto: ${e.tytul} → ${kDataTxt(zP)}${e.caly_dzien ? "" : " " + kGodz(zP)}`, async () => { await kalZmien(e.id, stare); await kalPobierz(); rysuj(); });
+}
+
+// ---------------- formularz
+async function kalFormularz(e, wstepne) {
+  const nowe = !e;
+  if (nowe) {
+    const p = (wstepne && wstepne.poczatek) || (() => { const t = new Date(); t.setMinutes(0, 0, 0); t.setHours(t.getHours() + 1); const d = kalData && kKlucz(kalData) !== kKlucz(kDzis()) ? kalData : kDzis(); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), t.getHours() < 7 || t.getHours() > 19 ? 8 : t.getHours()); })();
+    e = { rodzaj: "wizja", poczatek: p.toISOString(), koniec: new Date(p.getTime() + 36e5).toISOString(), caly_dzien: !!(wstepne && wstepne.caly_dzien), przypomnienie_min: 1440, status: "zaplanowane" };
+    if (e.caly_dzien) { e.poczatek = kDz(p).toISOString(); e.koniec = kPlus(kDz(p), 1).toISOString(); }
+  }
+  const p = kP(e), ost = e.caly_dzien ? kOstatniDzien(e) : kK(e);
+  const kl = K.slice().sort((a, b) => nazwa(a).localeCompare(nazwa(b), "pl"));
+  if (e.klient_id && !kl.some(k => String(k.id) === String(e.klient_id))) kl.push({ id: e.klient_id, imie_nazwisko: nazwaKlienta(e.klient_id), typ: "osoba" });
+  const pole = (id, et, wart, typ = "text", extra = "") => `<label>${et}<input id="w-${id}" type="${typ}" value="${esc(wart || "")}" ${extra}></label>`;
+  otworz(nowe ? "Nowe wydarzenie" : "Edytuj wydarzenie", `<form class="fl" id="kal-form" novalidate>
+   <div class="kal-rodz" role="radiogroup" aria-label="Rodzaj">${Object.entries(KAL_R).map(([k, [t, c]]) => `<label style="--k:${c}"><input type="radio" name="w-rodzaj" value="${k}" ${e.rodzaj === k ? "checked" : ""}><span>${t}</span></label>`).join("")}</div>
+   <label>Klient<select id="w-klient_id"><option value="">— bez klienta —</option>${kl.map(k => `<option value="${esc(k.id)}" ${String(e.klient_id) === String(k.id) ? "selected" : ""}>${esc(nazwa(k))}${k.adres ? " · " + esc(k.adres) : ""}</option>`).join("")}</select></label>
+   <div class="g2">${pole("telefon", "Telefon", e.telefon, "tel", 'inputmode="tel"')}${pole("adres", "Adres inwestycji", e.adres, "text", 'autocomplete="off"')}</div>
+   ${pole("tytul", "Tytuł", e.tytul, "text", 'maxlength="200" placeholder="puste = rodzaj + klient"')}
+   <label class="chk"><input id="w-caly" type="checkbox" ${e.caly_dzien ? "checked" : ""}><span>Cały dzień / kilka dni</span></label>
+   <div class="g2"><label>Od<span class="kal-dt"><input id="w-od-d" type="date" value="${kKlucz(p)}"><input id="w-od-g" type="time" step="900" value="${kGodz(p)}"></span></label>
+   <label>Do<span class="kal-dt"><input id="w-do-d" type="date" value="${kKlucz(ost)}"><input id="w-do-g" type="time" step="900" value="${kGodz(kK(e))}"></span></label></div>
+   <div class="g2"><label>Oferta<select id="w-oferta_id"><option value="">— bez oferty —</option></select></label><label>Realizacja<select id="w-realizacja_id"><option value="">— bez realizacji —</option></select></label></div>
+   <div class="g2"><label>Przypomnienie<select id="w-przyp">${KAL_PRZ.map(([v, t]) => `<option value="${v}" ${(e.przypomnienie_min == null ? "" : String(e.przypomnienie_min)) === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+   <label>Status<select id="w-status">${Object.entries(KAL_ST).map(([v, t]) => `<option value="${v}" ${e.status === v ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
+   <label>Opis<textarea id="w-opis" rows="3" placeholder="co jest do zrobienia">${esc(e.opis || "")}</textarea></label>
+   <label>Notatki<textarea id="w-notatki" rows="3" placeholder="np. klucze u sąsiada, wjazd od podwórza">${esc(e.notatki || "")}</textarea></label>
+   <p class="err" id="kal-blad" hidden></p></form>`,
+   `${nowe ? "" : `<button class="btn" id="kal-usun" style="margin-right:auto;color:var(--warn)">Usuń</button>`}<button class="btn" data-close>Anuluj</button><button class="btn p" id="kal-zapisz">${nowe ? "Dodaj" : "Zapisz zmiany"}</button>`);
+  const cd = () => { const c = $("#w-caly").checked; $("#w-od-g").hidden = c; $("#w-do-g").hidden = c; };
+  cd(); $("#w-caly").onchange = cd;
+  let dotkniety = !nowe;
+  $("#w-caly").addEventListener("change", () => { dotkniety = true; });
+  document.querySelectorAll("[name=w-rodzaj]").forEach(r => r.onchange = () => { if (!dotkniety && r.value === "montaz") { $("#w-caly").checked = true; cd(); } });
+  // koniec idzie za poczatkiem (zachowana dlugosc)
+  let dl = kK(e) - kP(e);
+  const odczyt = () => { const c = $("#w-caly").checked; return [new Date($("#w-od-d").value + "T" + (c ? "00:00" : $("#w-od-g").value || "00:00")), new Date($("#w-do-d").value + "T" + (c ? "00:00" : $("#w-do-g").value || "00:00"))]; };
+  const ustawKoniec = () => { const [a] = odczyt(); if (isNaN(a)) return; const b = new Date(a.getTime() + ($("#w-caly").checked ? Math.max(0, dl - 864e5) : dl)); $("#w-do-d").value = kKlucz(b); if (!$("#w-caly").checked) $("#w-do-g").value = kGodz(b); };
+  ["#w-od-d", "#w-od-g"].forEach(s => $(s).addEventListener("change", ustawKoniec));
+  ["#w-do-d", "#w-do-g"].forEach(s => $(s).addEventListener("change", () => { const [a, b] = odczyt(); if (!isNaN(a) && !isNaN(b) && b >= a) dl = b - a + ($("#w-caly").checked ? 864e5 : 0); }));
+  let oferty = [], realiz = [], auto = { telefon: e.telefon || "", adres: e.adres || "" };
+  const zaladuj = async () => {
+    const kid = $("#w-klient_id").value, so = $("#w-oferta_id"), sr = $("#w-realizacja_id");
+    so.innerHTML = `<option value="">— bez oferty —</option>`; sr.innerHTML = `<option value="">— bez realizacji —</option>`; oferty = []; realiz = [];
+    if (!kid) return;
+    try { [oferty, realiz] = await Promise.all([zapytanie(`/rest/v1/oferty?select=id,numer,tytul,status,obiekt_id,data_oferty&klient_id=eq.${encodeURIComponent(kid)}`), zapytanie(`/rest/v1/realizacje?select=id,tytul,adres,data_zakonczenia&klient_id=eq.${encodeURIComponent(kid)}`)]); } catch (er) {}
+    oferty = (oferty || []).sort((a, b) => String(b.data_oferty).localeCompare(String(a.data_oferty))); realiz = realiz || [];
+    so.innerHTML += oferty.map(o => `<option value="${esc(o.id)}" ${String(e.oferta_id) === String(o.id) ? "selected" : ""}>${esc(o.numer)} – ${esc(o.tytul)}</option>`).join("");
+    sr.innerHTML += realiz.map(r => `<option value="${esc(r.id)}" ${String(e.realizacja_id) === String(r.id) ? "selected" : ""}>${esc(r.tytul)}</option>`).join("");
+  };
+  const wpisz = (pole, w) => { const el = $("#w-" + pole); if (w && (!el.value.trim() || el.value === auto[pole])) { el.value = w; auto[pole] = w; } };
+  $("#w-klient_id").onchange = async () => {
+    const k = K.find(x => String(x.id) === $("#w-klient_id").value);
+    if (k) { wpisz("telefon", k.telefon); wpisz("adres", k.adres); }
+    e.oferta_id = e.realizacja_id = null; await zaladuj();
+  };
+  $("#w-oferta_id").onchange = async () => {
+    const o = oferty.find(x => String(x.id) === $("#w-oferta_id").value); if (!o) return;
+    try { const ob = (await zapytanie(`/rest/v1/obiekty?select=id,adres&id=eq.${encodeURIComponent(o.obiekt_id)}`) || [])[0]; if (ob) wpisz("adres", ob.adres); } catch (er) {}
+  };
+  $("#w-realizacja_id").onchange = () => { const r = realiz.find(x => String(x.id) === $("#w-realizacja_id").value); if (r) wpisz("adres", r.adres); };
+  await zaladuj();
+  $("#kal-zapisz").onclick = () => kalZapisz(e, nowe);
+  $("#kal-form").onsubmit = ev => { ev.preventDefault(); kalZapisz(e, nowe); };
+  if (!nowe) $("#kal-usun").onclick = () => kalUsun(e);
+}
+async function kalZapisz(e, nowe) {
+  const v = n => $("#w-" + n).value.trim(), b = $("#kal-blad"), c = $("#w-caly").checked;
+  const rodzaj = (document.querySelector("[name=w-rodzaj]:checked") || {}).value || "inne";
+  document.querySelectorAll("#kal-form .inv").forEach(x => x.classList.remove("inv"));
+  const bl = [], zle = (p, t) => { bl.push(t); $("#w-" + p).classList.add("inv"); };
+  if (!v("od-d")) zle("od-d", "Podaj datę rozpoczęcia.");
+  if (!v("do-d")) zle("do-d", "Podaj datę zakończenia.");
+  let p = new Date(v("od-d") + "T" + (c ? "00:00" : v("od-g") || "08:00")), q = new Date(v("do-d") + "T" + (c ? "00:00" : v("do-g") || "09:00"));
+  if (c) q = kPlus(q, 1);
+  if (!bl.length && (isNaN(p) || isNaN(q))) zle("od-d", "Sprawdź datę i godzinę.");
+  if (!bl.length && q < p) zle("do-d", "Koniec jest przed początkiem.");
+  if (!bl.length && q - p > 92 * 864e5) zle("do-d", "Wydarzenie może trwać najwyżej 92 dni.");
+  if (bl.length) { b.textContent = bl.join(" "); b.hidden = false; return; }
+  const kid = v("klient_id"), tytul = v("tytul") || `${KAL_R[rodzaj][0]}${kid ? " – " + nazwaKlienta(kid) : ""}`;
+  const d = { rodzaj, tytul, poczatek: p.toISOString(), koniec: q.toISOString(), caly_dzien: c, klient_id: kid ? Number(kid) : null,
+              telefon: v("telefon") || null, adres: v("adres") || null, oferta_id: v("oferta_id") ? Number(v("oferta_id")) : null,
+              realizacja_id: v("realizacja_id") ? Number(v("realizacja_id")) : null, przypomnienie_min: v("przyp") === "" ? null : Number(v("przyp")),
+              status: v("status"), opis: v("opis") || null, notatki: v("notatki") || null };
+  const pr = $("#kal-zapisz"); pr.disabled = true; pr.textContent = "Zapisywanie…";
+  try {
+    let id = e.id;
+    if (nowe) {
+      const w = await zapytanie("/rest/v1/wydarzenia?select=id", { metoda: "POST", body: d, naglowki: { Prefer: "return=representation" } });
+      id = Array.isArray(w) && w[0] && w[0].id; if (!id) throw new Error("Baza nie zapisała wydarzenia (brak uprawnień). Potrzebny jest kod MFA.");
+    } else await kalZmien(e.id, d);
+    await kalPobierz(); kalData = kDz(p); zamknij(); rysuj();
+    pokaz(nowe ? `Dodano: ${tytul} · ${kDataTxt(p)}${c ? "" : " " + kGodz(p)}` : "Zapisano zmiany w bazie.");
+  } catch (er) { b.textContent = /innego klienta/.test(er.message) ? "Wybrana oferta lub realizacja należy do innego klienta." : er.message; b.hidden = false; pr.disabled = false; pr.textContent = nowe ? "Dodaj" : "Zapisz zmiany"; }
+}
+async function kalUsun(e) {
+  const p = $("#kal-usun");
+  if (p.dataset.pewne !== "1") { p.dataset.pewne = "1"; p.textContent = "Na pewno usunąć?"; return; }
+  p.disabled = true;
+  try {
+    const w = await zapytanie(`/rest/v1/wydarzenia?id=eq.${encodeURIComponent(e.id)}&select=id`, { metoda: "DELETE", naglowki: { Prefer: "return=representation" } });
+    if (!Array.isArray(w) || w.length !== 1) throw new Error("Baza nie usunęła wydarzenia (brak uprawnień). Potrzebny jest kod MFA.");
+    await kalPobierz(); zamknij(); rysuj(); pokaz("Usunięto: " + e.tytul);
+  } catch (er) { const b = $("#kal-blad"); b.textContent = er.message; b.hidden = false; p.disabled = false; p.textContent = "Usuń"; p.dataset.pewne = ""; }
+}
+
+// ---------------- przypomnienia: plik .ics (telefon) i powiadomienia w otwartym panelu
+function kalIcs(lista) {
+  const t = s => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  const utc = d => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const dzien = d => kKlucz(d).replace(/-/g, "");
+  const zwin = l => { const o = []; let s = l; while (new TextEncoder().encode(s).length > 74) { let n = 74; while (new TextEncoder().encode(s.slice(0, n)).length > 74) n--; o.push(s.slice(0, n)); s = " " + s.slice(n); } o.push(s); return o.join("\r\n"); };
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//HYDMAR//Kalendarz//PL", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+  for (const e of lista) {
+    const opis = [e.klient_id && "Klient: " + nazwaKlienta(e.klient_id), e.telefon && "Tel.: " + e.telefon, e.opis, e.notatki && "Notatki: " + e.notatki].filter(Boolean).join("\n");
+    L.push("BEGIN:VEVENT", `UID:wydarzenie-${e.id}@panel.hydmar.eu`, `DTSTAMP:${utc(new Date())}`,
+      e.caly_dzien ? `DTSTART;VALUE=DATE:${dzien(kP(e))}` : `DTSTART:${utc(kP(e))}`, e.caly_dzien ? `DTEND;VALUE=DATE:${dzien(kK(e))}` : `DTEND:${utc(kK(e))}`,
+      `SUMMARY:${t(e.tytul)}`, ...(e.adres ? [`LOCATION:${t(e.adres)}`] : []), ...(opis ? [`DESCRIPTION:${t(opis)}`] : []),
+      `STATUS:${e.status === "odwolane" ? "CANCELLED" : "CONFIRMED"}`);
+    if (e.przypomnienie_min != null) L.push("BEGIN:VALARM", "ACTION:DISPLAY", `TRIGGER:-PT${e.przypomnienie_min}M`, `DESCRIPTION:${t(e.tytul)}`, "END:VALARM");
+    L.push("END:VEVENT");
+  }
+  L.push("END:VCALENDAR");
+  return L.map(zwin).join("\r\n") + "\r\n";
+}
+function kalPobierzIcs(lista, plik) {
+  const u = URL.createObjectURL(new Blob([kalIcs(lista)], { type: "text/calendar;charset=utf-8" }));
+  const a = document.createElement("a"); a.href = u; a.download = plik; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+const KAL_PRZ_KLUCZ = "hydmar_przypomnienia_v1";
+function kalPrzypomnienia() {
+  let pokazane = {}; try { pokazane = JSON.parse(localStorage.getItem(KAL_PRZ_KLUCZ)) || {}; } catch (er) {}
+  const teraz = Date.now(), nowe = [];
+  for (const e of KAL) {
+    if (e.status !== "zaplanowane" || e.przypomnienie_min == null) continue;
+    const p = kP(e).getTime(), kiedy = p - e.przypomnienie_min * 60000, klucz = e.id + "@" + e.poczatek;
+    if (teraz >= kiedy && teraz < Math.max(p, kK(e).getTime()) && teraz - kiedy < 3 * 864e5 && !pokazane[klucz]) { pokazane[klucz] = teraz; nowe.push(e); }
+  }
+  for (const k of Object.keys(pokazane)) if (teraz - pokazane[k] > 30 * 864e5) delete pokazane[k];
+  try { localStorage.setItem(KAL_PRZ_KLUCZ, JSON.stringify(pokazane)); } catch (er) {}
+  if (!nowe.length) return;
+  const txt = nowe.map(e => `${e.tytul} – ${kOkres(e)}`).join("; ");
+  pokaz("🔔 Przypomnienie: " + txt);
+  if ("Notification" in window && Notification.permission === "granted") {
+    for (const e of nowe) {
+      const opcje = { body: kOkres(e) + (e.adres ? "\n" + e.adres : ""), icon: "ikona-192.png", tag: "wyd-" + e.id };
+      navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration().then(r => r ? r.showNotification(e.tytul, opcje) : new Notification(e.tytul, opcje)).catch(() => {}) : (() => { try { new Notification(e.tytul, opcje); } catch (er) {} })();
+    }
+  }
+}
+setInterval(() => { if (S && $("#main")) { if (Date.now() - kalPobrano > 5 * 60000) kalPobierz().catch(() => {}); else kalPrzypomnienia(); } }, 60000);
+function kalPulpit() {
+  return kalNajblizsze(1, "Terminy: dziś i jutro").replace('class="card kal-najb"', 'class="card kal-najb kal-pulpit"').replace("</section>", `<p style="margin:6px 0 10px"><a href="#kalendarz" style="color:var(--cu2);font-weight:600">Kalendarz →</a></p></section>`);
+}
+
+// ---------------- zdarzenia
+document.addEventListener("click", ev => {
+  const g = s => ev.target.closest(s); let x;
+  if ((x = g("[data-kal-nowe]")) && !x.disabled) return kalFormularz();
+  if ((x = g("[data-kal-wyd]"))) { ev.stopPropagation(); return kalSzczegoly(x.dataset.kalWyd); }
+  if ((x = g("[data-kal-widok]"))) { kalWidok = x.dataset.kalWidok; return rysuj(); }
+  if ((x = g("[data-kal-krok]"))) {
+    const n = Number(x.dataset.kalKrok), d = kalData;
+    kalData = kalWidok === "miesiac" ? new Date(d.getFullYear(), d.getMonth() + n, 1) : kPlus(d, n * (kalWidok === "tydzien" ? 7 : 1));
+    return rysuj();
+  }
+  if (g("[data-kal-dzis]")) { kalData = kDzis(); return rysuj(); }
+  if ((x = g("[data-kal-ics]"))) { const e = KAL.find(y => String(y.id) === x.dataset.kalIcs); if (e) kalPobierzIcs([e], `hydmar-${kKlucz(kP(e))}-${e.id}.ics`); return; }
+  if (g("[data-kal-powiad]")) { Notification.requestPermission().then(() => { rysuj(); if (Notification.permission === "granted") pokaz("Powiadomienia włączone. Panel przypomni o terminie, gdy jest otwarty."); }); return; }
+  if ((x = g("[data-kal-oferta]"))) {
+    const id = x.dataset.kalOferta; zamknij(); history.replaceState(null, "", "#oferty"); widok = "oferty";
+    return pobierzOferty().then(() => otworzOferte(id)).catch(er => pokaz(er.message));
+  }
+  if ((x = g("[data-kal-realizacja]"))) {
+    const id = x.dataset.kalRealizacja; zamknij(); history.replaceState(null, "", "#realizacje"); widok = "realizacje";
+    return rzPobierz().then(() => rzOtworz(id)).catch(er => pokaz(er.message));
+  }
+  // klik w pusta godzine (tydzien/dzien) = nowe wydarzenie o tej godzinie
+  if ((x = g("[data-kal-kol]")) && ev.target === x && aal2()) {
+    const r = x.getBoundingClientRect(), min = Math.floor((ev.clientY - r.top) / KAL_H * 2) * 30, d = kZKlucza(x.dataset.kalKol);
+    return kalFormularz(null, { poczatek: new Date(d.getFullYear(), d.getMonth(), d.getDate(), Number(x.dataset.h0), min) });
+  }
+  if ((x = g("[data-kal-dzien]"))) { kalData = kZKlucza(x.dataset.kalDzien); kalWidok = "dzien"; return rysuj(); }
+});
+// przeciaganie (komputer): miesiac i pasek "caly dzien" - zmiana dnia, siatka godzin - zmiana dnia i godziny
+let kalDrag = null;
+document.addEventListener("dragstart", ev => {
+  const x = ev.target.closest && ev.target.closest("[data-kal-wyd][draggable]"); if (!x) return;
+  const r = x.getBoundingClientRect();
+  kalDrag = { id: x.dataset.kalWyd, z: x.dataset.kalZ, dy: ev.clientY - r.top }; kalPrzeciaganie = true;
+  ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", x.dataset.kalWyd);
+});
+document.addEventListener("dragend", () => { kalPrzeciaganie = false; document.querySelectorAll(".kal-nad").forEach(x => x.classList.remove("kal-nad")); });
+document.addEventListener("dragover", ev => {
+  if (!kalDrag) return; const x = ev.target.closest("[data-kal-drop],[data-kal-kol]"); if (!x) return;
+  ev.preventDefault(); document.querySelectorAll(".kal-nad").forEach(y => y !== x && y.classList.remove("kal-nad")); x.classList.add("kal-nad");
+});
+document.addEventListener("drop", async ev => {
+  if (!kalDrag) return; const x = ev.target.closest("[data-kal-drop],[data-kal-kol]"); if (!x) return;
+  ev.preventDefault(); const dr = kalDrag; kalDrag = null; kalPrzeciaganie = false;
+  const e = KAL.find(y => String(y.id) === dr.id); if (!e) return;
+  try {
+    if (x.dataset.kalKol && !kWielodniowe(e)) {
+      const r = x.getBoundingClientRect(), min = Math.max(0, Math.round(((ev.clientY - r.top - dr.dy) / KAL_H * 60) / 15) * 15), d = kZKlucza(x.dataset.kalKol);
+      await kalPrzesun(e, 0, new Date(d.getFullYear(), d.getMonth(), d.getDate(), Number(x.dataset.h0), min));
+    } else {
+      const dni = Math.round((kZKlucza(x.dataset.kalDrop || x.dataset.kalKol) - kZKlucza(dr.z)) / 864e5);
+      if (dni) await kalPrzesun(e, dni * 1440);
+    }
+  } catch (er) { pokaz(er.message); rysuj(); }
+});
+let kalRozm; addEventListener("resize", () => { clearTimeout(kalRozm); kalRozm = setTimeout(() => { if (widok === "kalendarz" && !$("#sheet").classList.contains("on")) rysuj(); }, 250); });
 
 
 function start() {
