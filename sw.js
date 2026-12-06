@@ -10,7 +10,8 @@ self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== self.location.origin) return;   // baza, logowanie, czcionki: zawsze siec
   // najpierw siec (zawsze najnowsza wersja panelu), bez zasiegu - zapamietana kopia
-  e.respondWith(fetch(e.request).then(r => {
+  // cache: "no-cache" - zawsze pytamy serwer o nowa wersje (bez czekania na 10 min pamieci przegladarki)
+  e.respondWith(fetch(e.request, { cache: "no-cache" }).then(r => {
     if (r.ok) { const kopia = r.clone(); caches.open(WERSJA).then(c => c.put(e.request, kopia)); }
     return r;
   }).catch(() => caches.match(e.request).then(r => r || caches.match("index.html"))));
