@@ -180,3 +180,4 @@ main{padding:28px clamp(16px,3.5vw,44px) 40px;max-width:1240px;width:100%}
 @media(max-width:700px){.row-cn{grid-template-columns:minmax(0,1fr) auto}.row-cn .c,.row-cn .tag,.lh-cn{display:none}.row-wn{grid-template-columns:minmax(0,1fr) auto}.row-wn .akcje{grid-column:1/-1}.hist th:nth-child(5),.hist td:nth-child(5){display:none}}
 .qr{display:block;margin:4px auto;background:#fff;border-radius:10px;padding:8px}
 .kod-sekret{font-family:ui-monospace,monospace;letter-spacing:.06em;font-size:15px}
+.kw small.brutto,small.brutto{display:block;font-weight:400;color:var(--mut);font-size:.82em}label small.brutto{margin-top:4px}

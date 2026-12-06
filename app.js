@@ -523,6 +523,8 @@ const RODZ_PROD = { material: "Materiał", urzadzenie: "Urządzenie", narzedzie:
 const GRUPY = { kociol: "Kocioł", pompa_ciepla: "Pompa ciepła", zasobnik_bufor: "Zasobnik / bufor", inne_urzadzenie: "Inne urządzenie" };
 const dzis = () => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
 const cena4 = v => v == null ? "–" : Number(v).toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + " zł";
+const VAT_ZAKUPU = 23;   // ceny zakupu materialow: brutto = netto + 23% VAT (tylko do podgladu; oferty licza VAT z zatwierdzonych regul)
+const brutto = v => v == null || v === "" ? null : Math.round(Number(v) * (100 + VAT_ZAKUPU)) / 100;
 const bezFikc = t => String(t || "").replace(/\s*\(FIKCYJN[AYE]\)/i, "");
 
 async function pobierzCennik() {
@@ -568,12 +570,12 @@ function cnListaProduktow() {
   const lista = CN.prod.filter(p => !cnKat || String(p.kategoria_id) === cnKat).filter(p => !q || [p.nazwa, p.producent, p.ean, cnKatN(p.kategoria_id), ...CN.pd.filter(x => String(x.produkt_id) === String(p.id)).map(x => x.kod_dostawcy + " " + x.nazwa_u_dostawcy)].join(" ").toLowerCase().includes(q));
   return `<div class="bar"><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="cn-szukaj" type="search" placeholder="Szukaj: nazwa, kod hurtowni, producent…" value="${esc(cnSzukaj)}" aria-label="Szukaj produktu"></label>
    <select id="cn-kat" aria-label="Kategoria" class="sel"><option value="">Wszystkie kategorie</option>${CN.kat.map(k => `<option value="${esc(k.id)}" ${cnKat === String(k.id) ? "selected" : ""}>${esc(k.nazwa)}</option>`).join("")}</select></div>
-  <div class="card list"><div class="lh lh-cn"><span>Produkt</span><span>Najtańszy dostawca</span><span>Data ceny</span><span>Cena zakupu</span></div>
+  <div class="card list"><div class="lh lh-cn"><span>Produkt</span><span>Najtańszy dostawca</span><span>Data ceny</span><span>Cena zakupu netto / brutto</span></div>
   ${lista.map(p => { const n = cnNajlepsza(p.id);
     return `<button class="row row-cn" data-cn-prod="${esc(p.id)}"><span class="who"><b>${esc(bezFikc(p.nazwa))}</b><small>${esc([cnKatN(p.kategoria_id), RODZ_PROD[p.rodzaj], p.producent].filter(Boolean).join(" · "))}${p.aktywny ? "" : " · nieaktywny"}</small></span>
      <span class="c">${n ? esc(bezFikc(cnDost(n.dostawca_id))) : "–"}</span>
      <span class="tag ${!n || n.wiek_dni > 90 ? "n" : ""}">${!n ? "brak ceny" : n.wiek_dni > 90 ? n.wiek_dni + " dni" : esc(n.data_ceny)}</span>
-     <span class="kw">${n ? cena4(n.cena_jm_bazowa) + `<small> / ${esc(p.jm_bazowa)}</small>` : "–"}</span></button>`; }).join("") || `<div class="empty">${q ? "Nic nie znaleziono dla „" + esc(cnSzukaj) + "”." : "Brak produktów."}</div>`}</div>`;
+     <span class="kw">${n ? cena4(n.cena_jm_bazowa) + `<small> netto / ${esc(p.jm_bazowa)}</small><small class="brutto">${cena4(brutto(n.cena_jm_bazowa))} brutto</small>` : "–"}</span></button>`; }).join("") || `<div class="empty">${q ? "Nic nie znaleziono dla „" + esc(cnSzukaj) + "”." : "Brak produktów."}</div>`}</div>`;
 }
 function cnListaDostawcow() {
   return `<div class="card list"><div class="lh lh-cn"><span>Dostawca</span><span>NIP</span><span>Status</span><span>Produkty</span></div>
@@ -591,7 +593,7 @@ function cnListaWnioskow() {
   const wiersz = (w, akcje) => { const o = cnOpisWniosku(w);
     return `<div class="row row-wn"><span class="who"><b>${esc(o.produkt)}</b><small>${esc(o.dost)} · zgłosił ${esc(w.zglosil || "?")} · ${esc(data(w.utworzono))}${w.dane_po && w.dane_po.zrodlo ? " · " + esc(ZRODLO[w.dane_po.zrodlo] || w.dane_po.zrodlo) : ""}</small>
      ${w.uzasadnienie ? `<small>${esc(w.uzasadnienie)}</small>` : ""}${!akcje && w.komentarz ? `<small>Komentarz: ${esc(w.komentarz)}</small>` : ""}</span>
-     <span class="kw">${o.stara != null ? `<s>${zl(o.stara)}</s> → ` : ""}${zl(o.nowa)}<small> / ${esc(o.jm)}</small>${o.zm != null ? `<small class="${Math.abs(o.zm) > 30 ? "ostrz" : ""}">${o.zm > 0 ? "+" : ""}${o.zm.toFixed(1)}%</small>` : ""}</span>
+     <span class="kw">${o.stara != null ? `<s>${zl(o.stara)}</s> → ` : ""}${zl(o.nowa)}<small> netto / ${esc(o.jm)}</small><small class="brutto">${zl(brutto(o.nowa))} brutto</small>${o.zm != null ? `<small class="${Math.abs(o.zm) > 30 ? "ostrz" : ""}">${o.zm > 0 ? "+" : ""}${o.zm.toFixed(1)}%</small>` : ""}</span>
      ${akcje ? `<span class="akcje"><button class="btn" data-cn-odrzuc="${esc(w.id)}" ${aal2() ? "" : "disabled"}>Odrzuć</button><button class="btn p" data-cn-zatw="${esc(w.id)}" ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""}>Zatwierdź</button></span>`
        : `<span class="tag ${w.status === "zatwierdzony" ? "" : "n"}">${esc(w.status === "oczekuje" ? "wygasł" : w.status)}</span>`}</div>`; };
   return `<h2 class="sek">Do decyzji</h2><div class="card list">${ocz.map(w => wiersz(w, true)).join("") || `<div class="empty">Brak zgłoszonych zmian cen. Zgłoszenia od ChatGPT/MCP pojawią się tutaj.</div>`}</div>
@@ -610,11 +612,11 @@ async function cnOtworzProdukt(id) {
     return `<div class="pd-blok"><div class="pd-gl"><div><b>${esc(bezFikc(cnDost(x.dostawca_id)))}</b>${n && String(n.pd_id) === String(x.id) ? ` <span class="tag">najtańszy</span>` : ""}
       <small>kod ${esc(x.kod_dostawcy)} · ${esc(x.nazwa_u_dostawcy)}${Number(x.przelicznik) !== 1 || x.jm_dostawcy !== p.jm_bazowa ? ` · 1 ${esc(x.jm_dostawcy)} = ${liczba(x.przelicznik)} ${esc(p.jm_bazowa)}` : ""}</small></div>
       <button class="btn" data-cn-cena="${esc(x.id)}" ${ed}>Nowa cena</button></div>
-      ${a ? `<p class="pd-akt">${zl(a.cena_jm_dostawcy)} / ${esc(x.jm_dostawcy)}${Number(x.przelicznik) !== 1 ? ` · ${cena4(a.cena_jm_bazowa)} / ${esc(p.jm_bazowa)}` : ""} <small>od ${esc(a.data_ceny)}</small></p>` : `<p class="pd-akt" style="color:var(--warn)">Brak ceny zakupu</p>`}
-      ${h.length ? `<table class="hist"><thead><tr><th>Data</th><th>Cena netto</th><th>Zmiana</th><th>Źródło</th><th>Zatwierdził</th></tr></thead><tbody>${h.map((c, i) => { const pop = h[i + 1], zm = pop && Number(pop.cena_netto) ? 100 * (Number(c.cena_netto) - Number(pop.cena_netto)) / Number(pop.cena_netto) : null;
-        return `<tr><td>${esc(c.data_ceny)}</td><td>${zl(c.cena_netto)}</td><td>${zm == null ? "–" : (zm > 0 ? "+" : "") + zm.toFixed(1) + "%"}</td><td>${esc(ZRODLO[c.zrodlo] || c.zrodlo)}</td><td>${esc(c.zatwierdzil || "–")}</td></tr>`; }).join("")}</tbody></table>` : ""}</div>`; };
+      ${a ? `<p class="pd-akt">${zl(a.cena_jm_dostawcy)} netto · ${zl(brutto(a.cena_jm_dostawcy))} brutto / ${esc(x.jm_dostawcy)}${Number(x.przelicznik) !== 1 ? ` · ${cena4(a.cena_jm_bazowa)} netto / ${esc(p.jm_bazowa)}` : ""} <small>od ${esc(a.data_ceny)}</small></p>` : `<p class="pd-akt" style="color:var(--warn)">Brak ceny zakupu</p>`}
+      ${h.length ? `<table class="hist"><thead><tr><th>Data</th><th>Netto</th><th>Brutto</th><th>Zmiana</th><th>Źródło</th><th>Zatwierdził</th></tr></thead><tbody>${h.map((c, i) => { const pop = h[i + 1], zm = pop && Number(pop.cena_netto) ? 100 * (Number(c.cena_netto) - Number(pop.cena_netto)) / Number(pop.cena_netto) : null;
+        return `<tr><td>${esc(c.data_ceny)}</td><td>${zl(c.cena_netto)}</td><td>${zl(brutto(c.cena_netto))}</td><td>${zm == null ? "–" : (zm > 0 ? "+" : "") + zm.toFixed(1) + "%"}</td><td>${esc(ZRODLO[c.zrodlo] || c.zrodlo)}</td><td>${esc(c.zatwierdzil || "–")}</td></tr>`; }).join("")}</tbody></table>` : ""}</div>`; };
   otworz(bezFikc(p.nazwa), `<dl class="dl"><dt>Kategoria</dt><dd>${esc(cnKatN(p.kategoria_id) || "–")}</dd><dt>Rodzaj</dt><dd>${esc(RODZ_PROD[p.rodzaj] || p.rodzaj)}${p.grupa_urzadzen ? " · " + esc(GRUPY[p.grupa_urzadzen]) : ""}</dd><dt>Jednostka</dt><dd>${esc(p.jm_bazowa)}</dd>
-     ${p.producent ? `<dt>Producent</dt><dd>${esc(p.producent)}</dd>` : ""}${p.ean ? `<dt>EAN</dt><dd>${esc(p.ean)}</dd>` : ""}<dt>Koszt do ofert</dt><dd>${n ? cena4(n.cena_jm_bazowa) + " / " + esc(p.jm_bazowa) + " netto" : "brak – oferta pokaże „brak kosztu”"}</dd>
+     ${p.producent ? `<dt>Producent</dt><dd>${esc(p.producent)}</dd>` : ""}${p.ean ? `<dt>EAN</dt><dd>${esc(p.ean)}</dd>` : ""}<dt>Koszt do ofert</dt><dd>${n ? cena4(n.cena_jm_bazowa) + " netto · " + cena4(brutto(n.cena_jm_bazowa)) + " brutto / " + esc(p.jm_bazowa) : "brak – oferta pokaże „brak kosztu”"}</dd>
      <dt>W ofertach</dt><dd>${p.czy_do_ofert && p.aktywny ? "tak" : "nie"}</dd></dl>
    <h3 class="pd-h">Dostawcy i historia cen</h3>${pds.map(blok).join("") || `<p class="note">Produkt nie ma jeszcze dostawcy. Dodaj dostawcę z kodem hurtowni, potem cenę.</p>`}`,
    `<button class="btn" data-cn-edytuj-prod="${esc(p.id)}" ${ed} style="margin-right:auto">Edytuj produkt</button><button class="btn" data-cn-dodaj-pd="${esc(p.id)}" ${ed}>+ Dostawca</button><button class="btn p" data-close>Zamknij</button>`);
@@ -624,7 +626,7 @@ async function cnOtworzProdukt(id) {
 function cnFormCeny(pdId) {
   const x = cnPd(pdId), p = cnProd(x.produkt_id), a = cnAkt(pdId);
   otworz("Nowa cena zakupu", `<form class="fl" id="form-cn" novalidate><p class="info" style="margin:0"><b>${esc(bezFikc(p.nazwa))}</b><br>${esc(bezFikc(cnDost(x.dostawca_id)))} · kod ${esc(x.kod_dostawcy)}<br>Obecnie: ${a ? zl(a.cena_jm_dostawcy) + " / " + esc(x.jm_dostawcy) + " (od " + esc(a.data_ceny) + ")" : "brak ceny"}</p>
-   <div class="g2"><label>Cena netto po rabacie za 1 ${esc(x.jm_dostawcy)} *<input id="c-cena" type="number" inputmode="decimal" min="0" step="0.01"></label>
+   <div class="g2"><label>Cena netto po rabacie za 1 ${esc(x.jm_dostawcy)} *<input id="c-cena" type="number" inputmode="decimal" min="0" step="0.01"><small id="c-brutto" class="brutto">brutto: –</small></label>
    <label>Data ceny *<input id="c-data" type="date" value="${dzis()}" max="${dzis()}"></label></div>
    <label>Źródło *<select id="c-zrodlo">${Object.entries(ZRODLO).map(([v, t]) => `<option value="${v}" ${v === "faktura" ? "selected" : ""}>${t}</option>`).join("")}</select></label>
    <label>Uzasadnienie / nr faktury<input id="c-uz" placeholder="np. FV 123/12/2026"></label>
@@ -632,6 +634,7 @@ function cnFormCeny(pdId) {
    <p class="err" id="blad" hidden></p></form>`,
    `<button class="btn" data-close>Anuluj</button><button class="btn p" id="c-ok">Zapisz cenę</button>`);
   let potw = false;
+  $("#c-cena").oninput = () => { const v = $("#c-cena").value; $("#c-brutto").textContent = "brutto (VAT " + VAT_ZAKUPU + "%): " + (v === "" ? "–" : zl(brutto(v))); };
   $("#c-ok").onclick = async () => {
     const b = $("#blad"), cena = Number($("#c-cena").value), d = $("#c-data").value, bt = $("#c-ok");
     const bl = []; if (!($("#c-cena").value !== "" && cena >= 0)) bl.push("Podaj cenę."); if (!d) bl.push("Podaj datę."); else if (d > dzis()) bl.push("Data nie może być z przyszłości.");
