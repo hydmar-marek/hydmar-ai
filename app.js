@@ -763,3 +763,8 @@ function start() {
 }
 start();
 }
+
+// Aplikacja na telefonie (PWA): ikona na ekranie glownym, pelny ekran. Tylko pliki panelu, bez danych z bazy.
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
