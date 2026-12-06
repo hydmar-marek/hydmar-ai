@@ -1,6 +1,6 @@
 // HYDMAR AI - service worker: aplikacja na telefonie (ikona na ekranie, pelny ekran, szybki start).
 // Zapamietuje WYLACZNIE pliki panelu z tej domeny. Dane z bazy (Supabase) nigdy nie sa zapisywane w pamieci telefonu.
-const WERSJA = "hydmar-b1298bfdba03";
+const WERSJA = "hydmar-b5ce1f11ff35";
 const PLIKI = ["./", "index.html", "styl.css", "konfiguracja.js", "eksport.js", "wyszukiwarka.js", "app.js", "manifest.webmanifest", "ikona-192.png", "ikona-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(WERSJA).then(c => c.addAll(PLIKI)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

@@ -162,7 +162,7 @@ const IKONY = {
   kalendarz: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   realizacje: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M21 17l-5-5-8 7"/>',
   cennik: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>'};
-const MENU = [["pulpit", "Pulpit"], ["klienci", "Klienci"], ["oferty", "Oferty"], ["kalendarz", "Kalendarz", 1], ["realizacje", "Realizacje", 1], ["cennik", "Cennik"]];
+const MENU = [["pulpit", "Pulpit"], ["klienci", "Klienci"], ["oferty", "Oferty"], ["kalendarz", "Kalendarz", 1], ["realizacje", "Realizacje"], ["cennik", "Cennik"]];
 function uruchomPanel() {
   const em = esc(claims().email || "");
   $("#ekran").innerHTML = `<div class="app"><nav class="side" aria-label="Menu główne">
@@ -204,12 +204,13 @@ function rysuj() {
   else if (widok === "klienci") m.innerHTML = klienci();
   else if (widok === "oferty") m.innerHTML = ofertaId ? kartaOferty() : listaOfert();
   else if (widok === "cennik") m.innerHTML = cennik();
+  else if (widok === "realizacje") m.innerHTML = realizacjeWidok();
   else m.innerHTML = `<div class="head"><div><h1>${esc(MENU.find(x => x[0] === widok)[1])}</h1><p>Moduł w przygotowaniu</p></div></div><div class="card soon"><h2>Wkrótce</h2><p class="note" style="font-size:15px">${OPISY[widok]}</p></div>`;
   document.querySelectorAll("#nav a").forEach(a => a.dataset.v === widok ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
 }
 async function trasa(pobierz) {
   const h = location.hash.slice(1); widok = MENU.some(x => x[0] === h) ? h : "pulpit";
-  if (pobierz) { try { await pobierzKlientow(); if (widok === "oferty") await pobierzOferty(); if (widok === "cennik") await pobierzCennik(); } catch (e) { pokaz(e.message); } }
+  if (pobierz) { try { await pobierzKlientow(); if (widok === "oferty") await pobierzOferty(); if (widok === "cennik") await pobierzCennik(); if (widok === "realizacje") await rzOdswiezListe(); } catch (e) { pokaz(e.message); } }
   rysuj();
 }
 
@@ -291,8 +292,8 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("input", e => { const id = e.target.id; if (id === "szukaj" || id === "cn-szukaj") { if (id === "szukaj") szukaj = e.target.value; else cnSzukaj = e.target.value; const p = e.target.selectionStart; rysuj(); const s = $("#" + id); s.focus(); s.setSelectionRange(p, p); } });
 document.addEventListener("keydown", e => { if (e.key === "Escape") zamknij(); });
-window.addEventListener("hashchange", () => { ofertaId = null; trasa(true); });
-const odswiezJesliWidoczny = () => { if (S && $("#main") && document.visibilityState === "visible" && !$("#sheet").classList.contains("on") && !ofertaId) trasa(true); };
+window.addEventListener("hashchange", () => { ofertaId = null; rzId = null; trasa(true); });
+const odswiezJesliWidoczny = () => { if (S && $("#main") && document.visibilityState === "visible" && !$("#sheet").classList.contains("on") && !ofertaId && !rzBlokada()) trasa(true); };
 document.addEventListener("visibilitychange", odswiezJesliWidoczny);
 setInterval(odswiezJesliWidoczny, 30000);
 
@@ -822,6 +823,316 @@ document.addEventListener("click", e => {
   if ((x = g("[data-cn-odrzuc]")) && !x.disabled) return cnDecyzja(x.dataset.cnOdrzuc, false);
 });
 document.addEventListener("change", e => { if (e.target.id === "cn-kat") { cnKat = e.target.value; rysuj(); } });
+
+// ================================================================ MODUL REALIZACJI
+// Tabele realizacje + realizacje_zdjecia, zdjecia w PRYWATNYM buckecie Storage "realizacje" (podglad przez linki
+// podpisane na 1 h). Uprawnienia egzekwuje baza: odczyt Marek i MCP, zapis i usuwanie tylko Marek z MFA (aal2).
+// Zdjecia sa zmniejszane w telefonie przed wyslaniem (1600 px + miniatura 400 px), bo darmowy plan ma 1 GB na pliki.
+let RZ = [], RZF = [], rzId = null, rzSzukaj = "", rzKlient = "", rzRodzaj = "", rzOd = "", rzDo = "", rzZajety = false;
+const RZ_RODZ = { kotlownia_gazowa: "Kotłownia gazowa", kotlownia_weglowa: "Kotłownia węglowa", kotlownia_drewno_pellet: "Kotłownia drewno / pellet",
+  pompa_ciepla: "Pompa ciepła", podlogowka: "Ogrzewanie podłogowe", co: "Instalacja CO", grzejniki: "Grzejniki", wod_kan: "Wod-kan",
+  gaz: "Instalacja gazowa", lazienka: "Łazienka / biały montaż", serwis: "Serwis / naprawa", inne: "Inne" };
+const RZ_URL = {};   // sciezka -> {u: podpisany adres, t: waznosc}
+const rzAkt = () => RZ.find(r => String(r.id) === String(rzId));
+const rzFotki = id => RZF.filter(f => String(f.realizacja_id) === String(id)).sort((a, b) => a.kolejnosc - b.kolejnosc || a.id - b.id);
+const rzData = d => d ? new Date(d + "T12:00:00").toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" }) : "";
+const rzOkres = r => r.data_rozpoczecia && r.data_zakonczenia && r.data_rozpoczecia !== r.data_zakonczenia ? `${rzData(r.data_rozpoczecia)} – ${rzData(r.data_zakonczenia)}` : rzData(r.data_zakonczenia || r.data_rozpoczecia) || "bez daty";
+const rzBlokada = () => widok === "realizacje" && (rzZajety || !!rzId);
+
+async function rzPobierz() {
+  RZ = (await zapytanie("/rest/v1/realizacje?select=id,klient_id,oferta_id,tytul,rodzaj_pracy,adres,data_rozpoczecia,data_zakonczenia,opis,created_at,updated_at") || [])
+    .sort((a, b) => String(b.data_zakonczenia || b.data_rozpoczecia || b.created_at).localeCompare(String(a.data_zakonczenia || a.data_rozpoczecia || a.created_at)) || b.id - a.id);
+  RZF = await zapytanie("/rest/v1/realizacje_zdjecia?select=id,realizacja_id,sciezka,miniatura,podpis,kolejnosc,szerokosc,wysokosc") || [];
+}
+// ---- Storage
+async function rzStorage(sciezka, { metoda = "POST", body, typ = "application/json" } = {}) {
+  if (S && S.exp - Date.now() / 1000 < 60) await odswiez();
+  if (!S) throw new Error("Sesja wygasła. Zaloguj się ponownie.");
+  let o;
+  try { o = await fetch(URL_API + "/storage/v1/" + sciezka, { method: metoda, headers: { apikey: KLUCZ, Authorization: "Bearer " + S.access, "Content-Type": typ }, body: typ === "application/json" && body !== undefined ? JSON.stringify(body) : body }); }
+  catch (e) { throw new Error("Brak połączenia. Sprawdź internet i spróbuj ponownie."); }
+  const t = await o.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+  if (!o.ok) {
+    const m = (j && (j.message || j.error)) || "";
+    throw new Error(/row-level security|unauthorized|403/i.test(m + (j && j.statusCode)) ? "Baza odmówiła zapisu zdjęcia (brak uprawnień). Potrzebny jest kod MFA." : /too large|413/i.test(m + (j && j.statusCode)) ? "Zdjęcie jest za duże." : "Błąd zapisu zdjęcia (" + o.status + ").");
+  }
+  return j;
+}
+async function rzPodpisz(sciezki) {
+  const brak = [...new Set(sciezki.filter(s => s && !(RZ_URL[s] && RZ_URL[s].t > Date.now())))];
+  for (let i = 0; i < brak.length; i += 100) {
+    const w = await rzStorage("object/sign/realizacje", { body: { expiresIn: 3600, paths: brak.slice(i, i + 100) } }) || [];
+    for (const x of w) if (x.signedURL) RZ_URL[x.path] = { u: URL_API + "/storage/v1" + x.signedURL, t: Date.now() + 55 * 60 * 1000 };
+  }
+}
+const rzSrc = s => (RZ_URL[s] || {}).u || "";
+async function rzWczytajObraz(zrodlo) {
+  return new Promise((ok, zle) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => zle(new Error("Nie udało się odczytać zdjęcia.")); i.src = zrodlo; });
+}
+async function rzSkaluj(img, max, obrot = 0) {
+  const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height, sk = Math.min(1, max / Math.max(sw, sh));
+  const w = Math.round(sw * sk), h = Math.round(sh * sk), bok = obrot % 180 !== 0;
+  const c = document.createElement("canvas"); c.width = bok ? h : w; c.height = bok ? w : h;
+  const x = c.getContext("2d"); x.translate(c.width / 2, c.height / 2); x.rotate(obrot * Math.PI / 180); x.drawImage(img, -w / 2, -h / 2, w, h);
+  const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", max > 800 ? 0.82 : 0.75));
+  if (!blob) throw new Error("Telefon nie przygotował zdjęcia.");
+  return { blob, w: c.width, h: c.height };
+}
+async function rzWyslijZdjecie(rid, img, obrot = 0) {
+  const duze = await rzSkaluj(img, 1600, obrot), male = await rzSkaluj(img, 400, obrot);
+  const id = crypto.randomUUID(), sciezka = `${rid}/${id}.jpg`, miniatura = `${rid}/${id}_m.jpg`;
+  await rzStorage("object/realizacje/" + sciezka, { body: duze.blob, typ: "image/jpeg" });
+  try { await rzStorage("object/realizacje/" + miniatura, { body: male.blob, typ: "image/jpeg" }); }
+  catch (e) { await rzUsunPliki([sciezka]).catch(() => {}); throw e; }
+  return { sciezka, miniatura, szerokosc: duze.w, wysokosc: duze.h, rozmiar_b: duze.blob.size };
+}
+async function rzUsunPliki(sciezki) {
+  sciezki = sciezki.filter(Boolean); if (!sciezki.length) return [];
+  return await rzStorage("object/realizacje", { metoda: "DELETE", body: { prefixes: sciezki } }) || [];
+}
+
+// ---- widoki
+function realizacjeWidok() { return rzId && rzAkt() ? rzKarta() : rzLista(); }
+const przyciskNowaRealizacja = () => `<button class="btn p" data-rz-nowa ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Nowa realizacja</button>`;
+function rzFiltruj() {
+  const q = rzSzukaj.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l");
+  const n = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l");
+  return RZ.filter(r => {
+    if (rzKlient && String(r.klient_id) !== rzKlient) return false;
+    if (rzRodzaj && r.rodzaj_pracy !== rzRodzaj) return false;
+    const od = r.data_rozpoczecia || r.data_zakonczenia || "", dok = r.data_zakonczenia || r.data_rozpoczecia || "";
+    if (rzOd && (!dok || dok < rzOd)) return false;
+    if (rzDo && (!od || od > rzDo)) return false;
+    if (!q) return true;
+    const t = n([r.tytul, r.adres, r.opis, nazwaKlienta(r.klient_id), RZ_RODZ[r.rodzaj_pracy], rzFotki(r.id).map(f => f.podpis).join(" ")].join(" "));
+    return q.split(/\s+/).every(s => t.includes(s));
+  });
+}
+function rzLista() {
+  const lista = rzFiltruj(), klienciRz = [...new Set(RZ.map(r => String(r.klient_id)))].map(id => [id, nazwaKlienta(id)]).sort((a, b) => a[1].localeCompare(b[1], "pl"));
+  const filtry = rzKlient || rzRodzaj || rzOd || rzDo;
+  return `${pasekMfa()}<div class="head"><div><h1>Realizacje</h1><p>${RZ.length} realizacji · ${RZF.length} zdjęć${lista.length !== RZ.length ? ` · ${lista.length} na liście` : ""}</p></div><div class="akcje"><button class="btn" data-odswiez>Odśwież</button>${przyciskNowaRealizacja()}</div></div>
+  <div class="bar"><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="rz-szukaj" type="search" placeholder="Szukaj: tytuł, adres, opis, klient…" value="${esc(rzSzukaj)}" aria-label="Szukaj realizacji"></label></div>
+  <div class="rz-filtry"><label>Klient<select id="rz-klient"><option value="">Wszyscy</option>${klienciRz.map(([id, n]) => `<option value="${esc(id)}" ${rzKlient === id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+   <label>Rodzaj pracy<select id="rz-rodzaj"><option value="">Wszystkie</option>${Object.entries(RZ_RODZ).map(([v, t]) => `<option value="${v}" ${rzRodzaj === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+   <label>Od<input id="rz-od" type="date" value="${esc(rzOd)}"></label><label>Do<input id="rz-do" type="date" value="${esc(rzDo)}"></label>
+   ${filtry ? `<button class="btn" data-rz-wyczysc>Wyczyść filtry</button>` : ""}</div>
+  <div class="rz-siatka">${lista.map(r => { const f = rzFotki(r.id), ok = f[0]; return `<button class="card rz-karta" data-rz-otworz="${esc(r.id)}">
+    <span class="rz-okl">${ok && rzSrc(ok.miniatura || ok.sciezka) ? `<img src="${esc(rzSrc(ok.miniatura || ok.sciezka))}" alt="" loading="lazy">` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">${IKONY.realizacje}</svg>`}${f.length ? `<em>${f.length} ${f.length === 1 ? "zdjęcie" : f.length < 5 ? "zdjęcia" : "zdjęć"}</em>` : ""}</span>
+    <span class="rz-opis"><b>${esc(r.tytul)}</b><small>${esc(nazwaKlienta(r.klient_id))}${r.adres ? " · " + esc(r.adres) : ""}</small><span class="rz-meta"><span class="tag">${esc(RZ_RODZ[r.rodzaj_pracy] || r.rodzaj_pracy)}</span><small>${esc(rzOkres(r))}</small></span></span></button>`; }).join("")
+    || `<div class="card empty">${RZ.length ? "Brak realizacji dla wybranych filtrów." : "Nie ma jeszcze realizacji. Dodaj pierwszą przyciskiem „Nowa realizacja”."}</div>`}</div>`;
+}
+function rzKarta() {
+  const r = rzAkt(), f = rzFotki(r.id), ed = aal2(), of = O.find(o => String(o.id) === String(r.oferta_id));
+  const p = (et, w) => w ? `<dt>${et}</dt><dd>${w}</dd>` : "";
+  return `${pasekMfa()}<button class="wstecz" data-rz-wstecz>← Realizacje</button>
+  <div class="head"><div><h1>${esc(r.tytul)}</h1><p>${esc(nazwaKlienta(r.klient_id))} · ${esc(rzOkres(r))}</p></div><div class="akcje"><button class="btn" data-rz-edytuj ${ed ? "" : "disabled title=\"Wymaga kodu MFA\""}>Edytuj</button></div></div>
+  <div class="two rz-dwa"><section class="card rz-dane"><dl class="dl">${p("Rodzaj pracy", esc(RZ_RODZ[r.rodzaj_pracy] || r.rodzaj_pracy))}${p("Klient", esc(nazwaKlienta(r.klient_id)))}${p("Adres", r.adres && `${esc(r.adres)} <a class="lnk" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.adres)}" target="_blank" rel="noopener noreferrer">mapa ↗</a>`)}
+   ${p("Rozpoczęcie", esc(rzData(r.data_rozpoczecia)))}${p("Zakończenie", esc(rzData(r.data_zakonczenia)))}${r.oferta_id ? p("Oferta", `<button class="lnk" data-rz-oferta="${esc(r.oferta_id)}">${esc(of ? of.numer + " – " + of.tytul : "oferta nr " + r.oferta_id)} →</button>`) : ""}</dl>
+   ${r.opis ? `<h2 class="rz-h">Opis wykonanych prac</h2><p class="rz-tekst">${esc(r.opis)}</p>` : ""}</section>
+  <section class="card rz-zdj"><div class="rz-zdj-g"><h2>Zdjęcia <small>${f.length}</small></h2>${ed ? `<div class="akcje"><label class="btn p rz-plik"><input type="file" accept="image/*" capture="environment" data-rz-wgraj hidden>📷 Zrób zdjęcie</label><label class="btn rz-plik"><input type="file" accept="image/*" multiple data-rz-wgraj hidden>🖼 Z galerii</label></div>` : `<p class="note">Dodawanie zdjęć wymaga kodu MFA.</p>`}</div>
+   <p class="rz-postep" id="rz-postep" hidden></p>
+   <div class="rz-fotki">${f.map((x, i) => `<button class="rz-fot" data-rz-foto="${esc(x.id)}" aria-label="Zdjęcie ${i + 1}${x.podpis ? ": " + esc(x.podpis) : ""}">${rzSrc(x.miniatura || x.sciezka) ? `<img src="${esc(rzSrc(x.miniatura || x.sciezka))}" alt="" loading="lazy">` : ""}${i === 0 ? "<em>okładka</em>" : ""}${x.podpis ? `<small>${esc(x.podpis)}</small>` : ""}</button>`).join("") || `<p class="note">Brak zdjęć.${ed ? " Dodaj je z telefonu przyciskami powyżej – możesz zaznaczyć kilka naraz." : ""}</p>`}</div></section></div>`;
+}
+
+// ---- formularz realizacji
+async function rzFormularz(r) {
+  const nowa = !r; r = r || { klient_id: rzKlient || "", rodzaj_pracy: "", data_zakonczenia: new Date().toISOString().slice(0, 10) };
+  const kl = K.slice().sort((a, b) => nazwa(a).localeCompare(nazwa(b), "pl"));
+  if (r.klient_id && !kl.some(k => String(k.id) === String(r.klient_id))) kl.push({ id: r.klient_id, imie_nazwisko: nazwaKlienta(r.klient_id), typ: "osoba" });
+  const pole = (id, et, typ = "text", extra = "") => `<label>${et}<input id="r-${id}" type="${typ}" value="${esc(r[id] || "")}" ${extra}></label>`;
+  otworz(nowa ? "Nowa realizacja" : "Edytuj realizację", `<form class="fl" id="rz-form" novalidate>
+   <label>Klient *<select id="r-klient_id"><option value="">— wybierz klienta —</option>${kl.map(k => `<option value="${esc(k.id)}" ${String(r.klient_id) === String(k.id) ? "selected" : ""}>${esc(nazwa(k))}${k.adres ? " · " + esc(k.adres) : ""}</option>`).join("")}</select></label>
+   <label>Oferta, z której wynika (opcjonalnie)<select id="r-oferta_id"><option value="">— bez oferty —</option></select></label>
+   ${pole("tytul", "Tytuł *", "text", 'maxlength="200" placeholder="np. Kotłownia gazowa Thelia 18 kW"')}
+   <label>Rodzaj pracy *<select id="r-rodzaj_pracy"><option value="">— wybierz —</option>${Object.entries(RZ_RODZ).map(([v, t]) => `<option value="${v}" ${r.rodzaj_pracy === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+   ${pole("adres", "Adres inwestycji", "text", 'autocomplete="off"')}
+   <div class="g2">${pole("data_rozpoczecia", "Data rozpoczęcia", "date")}${pole("data_zakonczenia", "Data zakończenia", "date")}</div>
+   <label>Opis wykonanych prac<textarea id="r-opis" rows="6">${esc(r.opis || "")}</textarea></label>
+   <p class="err" id="rz-blad" hidden></p></form>`,
+   `${nowa ? "" : `<button class="btn" id="rz-usun" style="margin-right:auto;color:var(--warn)">Usuń</button>`}<button class="btn" data-close>Anuluj</button><button class="btn p" id="rz-zapisz">${nowa ? "Dodaj realizację" : "Zapisz zmiany"}</button>`);
+  let oferty = [];
+  const zaladujOferty = async () => {
+    const kid = $("#r-klient_id").value, sel = $("#r-oferta_id"); oferty = [];
+    sel.innerHTML = `<option value="">— bez oferty —</option>`;
+    if (!kid) return;
+    try { oferty = await zapytanie(`/rest/v1/oferty?select=id,numer,tytul,status,obiekt_id,data_oferty&klient_id=eq.${encodeURIComponent(kid)}`) || []; } catch (e) {}
+    oferty.sort((a, b) => String(b.data_oferty).localeCompare(String(a.data_oferty)));
+    sel.innerHTML += oferty.map(o => `<option value="${esc(o.id)}" ${String(r.oferta_id) === String(o.id) ? "selected" : ""}>${esc(o.numer)} – ${esc(o.tytul)} (${esc(STATUS[o.status] || o.status)})</option>`).join("");
+  };
+  $("#r-klient_id").onchange = async () => {
+    const k = K.find(x => String(x.id) === $("#r-klient_id").value);
+    if (k && k.adres && !$("#r-adres").value.trim()) $("#r-adres").value = k.adres;
+    r.oferta_id = null; await zaladujOferty();
+  };
+  $("#r-oferta_id").onchange = async () => {
+    const o = oferty.find(x => String(x.id) === $("#r-oferta_id").value); if (!o) return;
+    if (!$("#r-tytul").value.trim()) $("#r-tytul").value = o.tytul;
+    try { const ob = (await zapytanie(`/rest/v1/obiekty?select=id,adres&id=eq.${encodeURIComponent(o.obiekt_id)}`) || [])[0]; if (ob && ob.adres) $("#r-adres").value = ob.adres; } catch (e) {}
+  };
+  await zaladujOferty();
+  $("#rz-zapisz").onclick = () => rzZapisz(r, nowa);
+  $("#rz-form").onsubmit = e => { e.preventDefault(); rzZapisz(r, nowa); };
+  if (!nowa) $("#rz-usun").onclick = () => rzUsun(r);
+}
+async function rzZapisz(r, nowa) {
+  const v = n => $("#r-" + n).value.trim(), b = $("#rz-blad");
+  const d = { klient_id: v("klient_id"), oferta_id: v("oferta_id") || null, tytul: v("tytul"), rodzaj_pracy: v("rodzaj_pracy"), adres: v("adres") || null,
+              data_rozpoczecia: v("data_rozpoczecia") || null, data_zakonczenia: v("data_zakonczenia") || null, opis: v("opis") || null };
+  const bl = []; document.querySelectorAll("#rz-form .inv").forEach(e => e.classList.remove("inv"));
+  const zle = (p, t) => { bl.push(t); $("#r-" + p).classList.add("inv"); };
+  if (!d.klient_id) zle("klient_id", "Wybierz klienta.");
+  if (d.tytul.length < 3) zle("tytul", "Podaj tytuł (min. 3 znaki).");
+  if (!d.rodzaj_pracy) zle("rodzaj_pracy", "Wybierz rodzaj pracy.");
+  if (d.data_rozpoczecia && d.data_zakonczenia && d.data_zakonczenia < d.data_rozpoczecia) zle("data_zakonczenia", "Data zakończenia jest przed rozpoczęciem.");
+  if (bl.length) { b.textContent = bl.join(" "); b.hidden = false; return; }
+  d.klient_id = Number(d.klient_id); if (d.oferta_id) d.oferta_id = Number(d.oferta_id);
+  const p = $("#rz-zapisz"); p.disabled = true; p.textContent = "Zapisywanie…";
+  try {
+    let id = r.id;
+    if (nowa) {
+      const w = await zapytanie("/rest/v1/realizacje?select=id", { metoda: "POST", body: d, naglowki: { Prefer: "return=representation" } });
+      id = Array.isArray(w) && w[0] && w[0].id; if (!id) throw new Error("Baza nie zapisała realizacji (brak uprawnień). Potrzebny jest kod MFA.");
+    } else {
+      const w = await zapytanie(`/rest/v1/realizacje?id=eq.${encodeURIComponent(r.id)}&select=id`, { metoda: "PATCH", body: d, naglowki: { Prefer: "return=representation" } });
+      if (!Array.isArray(w) || w.length !== 1) throw new Error("Baza nie zapisała zmiany (brak uprawnień). Potrzebny jest kod MFA.");
+    }
+    await rzPobierz(); if (!O.length) { try { await pobierzOferty(); } catch (e) {} }
+    zamknij(); rzId = id; rysuj(); window.scrollTo(0, 0);
+    pokaz(nowa ? "Dodano realizację. Teraz możesz dodać zdjęcia." : "Zapisano zmiany w bazie.");
+  } catch (e) { b.textContent = /innego klienta/.test(e.message) ? "Wybrana oferta należy do innego klienta." : e.message; b.hidden = false; p.disabled = false; p.textContent = nowa ? "Dodaj realizację" : "Zapisz zmiany"; }
+}
+async function rzUsun(r) {
+  const p = $("#rz-usun"), f = rzFotki(r.id), b = $("#rz-blad");
+  if (p.dataset.pewne !== "1") { p.dataset.pewne = "1"; p.textContent = f.length ? `Usuń z ${f.length} zdjęciami – na pewno?` : "Na pewno usunąć?"; return; }
+  p.disabled = true; p.textContent = "Usuwanie…";
+  try {
+    for (const x of f) await rzUsunFoto(x, true);
+    const w = await zapytanie(`/rest/v1/realizacje?id=eq.${encodeURIComponent(r.id)}&select=id`, { metoda: "DELETE", naglowki: { Prefer: "return=representation" } });
+    if (!Array.isArray(w) || w.length !== 1) throw new Error("Baza nie usunęła realizacji (brak uprawnień). Potrzebny jest kod MFA.");
+    await rzPobierz(); zamknij(); rzId = null; rysuj(); pokaz("Usunięto realizację: " + r.tytul);
+  } catch (e) { await rzPobierz().catch(() => {}); b.textContent = e.message; b.hidden = false; p.disabled = false; p.textContent = "Usuń"; p.dataset.pewne = ""; }
+}
+
+// ---- zdjecia
+async function rzWgraj(pliki) {
+  const r = rzAkt(); if (!r || !pliki.length) return;
+  const pp = $("#rz-postep"), bledy = []; let dodane = 0, kol = Math.max(0, ...rzFotki(r.id).map(f => f.kolejnosc)) + 1;
+  rzZajety = true; document.querySelectorAll(".rz-plik").forEach(x => x.classList.add("wylacz"));
+  try {
+    for (let i = 0; i < pliki.length; i++) {
+      pp.hidden = false; pp.textContent = `Wysyłanie zdjęcia ${i + 1} z ${pliki.length}…`;
+      let u = null, plik = null;
+      try {
+        u = URL.createObjectURL(pliki[i]); const img = await rzWczytajObraz(u);
+        plik = await rzWyslijZdjecie(r.id, img);
+        const w = await zapytanie("/rest/v1/realizacje_zdjecia?select=id", { metoda: "POST", body: { realizacja_id: r.id, kolejnosc: kol++, ...plik }, naglowki: { Prefer: "return=representation" } });
+        if (!Array.isArray(w) || !w.length) throw new Error("Baza nie zapisała zdjęcia.");
+        dodane++;
+      } catch (e) {
+        if (plik) await rzUsunPliki([plik.sciezka, plik.miniatura]).catch(() => {});
+        bledy.push(`${pliki[i].name || "zdjęcie " + (i + 1)}: ${/odczytać/.test(e.message) ? "nieobsługiwany format (np. HEIC na komputerze)" : e.message}`);
+      } finally { if (u) URL.revokeObjectURL(u); }
+    }
+  } finally {
+    rzZajety = false;
+    try { await rzPobierz(); await rzPodpisz(rzFotki(r.id).map(f => f.miniatura || f.sciezka)); } catch (e) {}
+    rysuj();
+  }
+  if (bledy.length) { const q = $("#rz-postep"); if (q) { q.hidden = false; q.classList.add("err"); q.textContent = `Dodano ${dodane} z ${pliki.length}. Nie udało się: ` + bledy.join("; "); } }
+  else pokaz(dodane === 1 ? "Dodano zdjęcie." : `Dodano ${dodane} zdjęć.`);
+}
+async function rzUsunFoto(x, cicho) {
+  const w = await zapytanie(`/rest/v1/realizacje_zdjecia?id=eq.${encodeURIComponent(x.id)}&select=id`, { metoda: "DELETE", naglowki: { Prefer: "return=representation" } });
+  if (!Array.isArray(w) || w.length !== 1) throw new Error("Baza nie usunęła zdjęcia (brak uprawnień). Potrzebny jest kod MFA.");
+  try { await rzUsunPliki([x.sciezka, x.miniatura]); } catch (e) { if (!cicho) pokaz("Zdjęcie usunięte z realizacji, ale plik został w magazynie: " + e.message); }
+}
+async function rzZmienFoto(x, zm) {
+  const w = await zapytanie(`/rest/v1/realizacje_zdjecia?id=eq.${encodeURIComponent(x.id)}&select=id`, { metoda: "PATCH", body: zm, naglowki: { Prefer: "return=representation" } });
+  if (!Array.isArray(w) || w.length !== 1) throw new Error("Baza nie zapisała zmiany (brak uprawnień). Potrzebny jest kod MFA.");
+}
+async function rzPodglad(fid) {
+  const r = rzAkt(); if (!r) return;
+  const f = rzFotki(r.id), i = f.findIndex(x => String(x.id) === String(fid)), x = f[i]; if (!x) return;
+  try { await rzPodpisz([x.sciezka, f[i - 1] && f[i - 1].sciezka, f[i + 1] && f[i + 1].sciezka]); } catch (e) { pokaz(e.message); }
+  const ed = aal2();
+  otworz(`Zdjęcie ${i + 1} z ${f.length}`, `<div class="rz-duze" id="rz-duze"><img src="${esc(rzSrc(x.sciezka))}" alt="${esc(x.podpis || "Zdjęcie realizacji")}">
+    ${i > 0 ? `<button class="rz-nav l" data-rz-foto="${esc(f[i - 1].id)}" aria-label="Poprzednie">‹</button>` : ""}${i < f.length - 1 ? `<button class="rz-nav r" data-rz-foto="${esc(f[i + 1].id)}" aria-label="Następne">›</button>` : ""}</div>
+   <form class="fl" id="rz-ff" novalidate><label>Podpis<input id="rz-podpis" value="${esc(x.podpis || "")}" maxlength="300" placeholder="np. przed montażem, po montażu" ${ed ? "" : "disabled"}></label>
+   ${ed ? `<div class="akcje rz-akcje"><button type="button" class="btn" data-rz-ruch="-1" ${i === 0 ? "disabled" : ""}>← Wcześniej</button><button type="button" class="btn" data-rz-ruch="1" ${i === f.length - 1 ? "disabled" : ""}>Później →</button><button type="button" class="btn" data-rz-okladka ${i === 0 ? "disabled" : ""}>Ustaw jako okładkę</button><button type="button" class="btn" data-rz-obroc>↻ Obróć</button></div>` : ""}
+   <p class="err" id="rz-fb" hidden></p></form>`,
+   `${ed ? `<button class="btn" id="rz-fusun" style="margin-right:auto;color:var(--warn)">Usuń zdjęcie</button>` : ""}<button class="btn" data-close>Zamknij</button>${ed ? `<button class="btn p" id="rz-fzapisz">Zapisz podpis</button>` : ""}`);
+  const blad = t => { const b = $("#rz-fb"); b.textContent = t; b.hidden = false; };
+  const po = async (fn, tekst) => { try { await fn(); await rzPobierz(); rysuj(); const nowe = rzFotki(r.id).find(y => String(y.id) === String(x.id)); nowe ? rzPodglad(nowe.id) : zamknij(); if (tekst) pokaz(tekst); } catch (e) { blad(e.message); } };
+  // przesuwanie palcem miedzy zdjeciami
+  const d = $("#rz-duze"); let sx = null;
+  d.addEventListener("touchstart", e => { sx = e.touches[0].clientX; }, { passive: true });
+  d.addEventListener("touchend", e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 50) { const n = f[i + (dx < 0 ? 1 : -1)]; if (n) rzPodglad(n.id); } });
+  if (!ed) return;
+  $("#rz-fzapisz").onclick = () => po(() => rzZmienFoto(x, { podpis: $("#rz-podpis").value.trim() || null }), "Zapisano podpis.");
+  $("#rz-ff").onsubmit = e => { e.preventDefault(); $("#rz-fzapisz").click(); };
+  document.querySelectorAll("[data-rz-ruch]").forEach(bt => bt.onclick = () => po(async () => {
+    const j = i + Number(bt.dataset.rzRuch), y = f[j]; if (!y) return;
+    const kx = x.kolejnosc, ky = y.kolejnosc === kx ? kx + Number(bt.dataset.rzRuch) : y.kolejnosc;
+    await rzZmienFoto(x, { kolejnosc: ky }); await rzZmienFoto(y, { kolejnosc: kx });
+  }));
+  $("[data-rz-okladka]").onclick = () => po(() => rzZmienFoto(x, { kolejnosc: Math.min(...f.map(y => y.kolejnosc)) - 1 }), "Ustawiono okładkę.");
+  $("[data-rz-obroc]").onclick = async e => {
+    const bt = e.currentTarget; bt.disabled = true; bt.textContent = "Obracanie…";
+    await po(async () => {
+      const o = await fetch(rzSrc(x.sciezka)); if (!o.ok) throw new Error("Nie udało się pobrać zdjęcia.");
+      const u = URL.createObjectURL(await o.blob());
+      try {
+        const nowy = await rzWyslijZdjecie(r.id, await rzWczytajObraz(u), 90);
+        try { await rzZmienFoto(x, nowy); } catch (er) { await rzUsunPliki([nowy.sciezka, nowy.miniatura]).catch(() => {}); throw er; }
+        await rzUsunPliki([x.sciezka, x.miniatura]).catch(() => {});
+        await rzPodpisz([nowy.sciezka, nowy.miniatura]);
+      } finally { URL.revokeObjectURL(u); }
+    }, "Obrócono zdjęcie.");
+  };
+  $("#rz-fusun").onclick = async e => {
+    const bt = e.currentTarget;
+    if (bt.dataset.pewne !== "1") { bt.dataset.pewne = "1"; bt.textContent = "Na pewno usunąć?"; return; }
+    bt.disabled = true;
+    try { await rzUsunFoto(x); await rzPobierz(); zamknij(); rysuj(); pokaz("Usunięto zdjęcie."); } catch (er) { blad(er.message); bt.disabled = false; }
+  };
+}
+async function rzOtworz(id) {
+  rzId = id; window.scrollTo(0, 0);
+  try { if (!O.length) await pobierzOferty(); await rzPodpisz(rzFotki(id).map(f => f.miniatura || f.sciezka)); } catch (e) { pokaz(e.message); }
+  rysuj();
+}
+async function rzOdswiezListe() {
+  await rzPobierz();
+  const okl = RZ.map(r => rzFotki(r.id)[0]).filter(Boolean).map(f => f.miniatura || f.sciezka);
+  try { await rzPodpisz(okl); } catch (e) { pokaz(e.message); }
+  if (rzId) await rzPodpisz(rzFotki(rzId).map(f => f.miniatura || f.sciezka)).catch(() => {});
+}
+
+document.addEventListener("click", e => {
+  const g = s => e.target.closest(s); let x;
+  if (g("[data-rz-nowa]") && !g("[data-rz-nowa]").disabled) return rzFormularz();
+  if ((x = g("[data-rz-otworz]"))) return rzOtworz(x.dataset.rzOtworz);
+  if (g("[data-rz-wstecz]")) { rzId = null; rysuj(); return; }
+  if (g("[data-rz-edytuj]") && !g("[data-rz-edytuj]").disabled) return rzFormularz(rzAkt());
+  if ((x = g("[data-rz-foto]"))) return rzPodglad(x.dataset.rzFoto);
+  if (g("[data-rz-wyczysc]")) { rzKlient = rzRodzaj = rzOd = rzDo = ""; return rysuj(); }
+  if ((x = g("[data-rz-oferta]"))) {
+    const id = x.dataset.rzOferta; rzId = null;
+    history.replaceState(null, "", "#oferty"); widok = "oferty";
+    return pobierzOferty().then(() => otworzOferte(id)).catch(er => pokaz(er.message));
+  }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.matches("[data-rz-wgraj]")) { const p = [...t.files]; t.value = ""; return rzWgraj(p); }
+  if (t.id === "rz-klient") { rzKlient = t.value; rysuj(); }
+  if (t.id === "rz-rodzaj") { rzRodzaj = t.value; rysuj(); }
+  if (t.id === "rz-od") { rzOd = t.value; rysuj(); }
+  if (t.id === "rz-do") { rzDo = t.value; rysuj(); }
+});
+document.addEventListener("input", e => { if (e.target.id === "rz-szukaj") { rzSzukaj = e.target.value; const p = e.target.selectionStart; rysuj(); const s = $("#rz-szukaj"); s.focus(); s.setSelectionRange(p, p); } });
+
 
 function start() {
   const b = bladKonfiguracji();

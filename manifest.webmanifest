@@ -1,7 +1,7 @@
 {
  "name": "HYDMAR AI",
  "short_name": "HYDMAR",
- "description": "Panel firmy Hydmar: klienci, oferty, cennik",
+ "description": "Panel firmy Hydmar: klienci, oferty, realizacje, cennik",
  "lang": "pl",
  "start_url": "./",
  "scope": "./",
