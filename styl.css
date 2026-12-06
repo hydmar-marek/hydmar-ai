@@ -181,3 +181,5 @@ main{padding:28px clamp(16px,3.5vw,44px) 40px;max-width:1240px;width:100%}
 .qr{display:block;margin:4px auto;background:#fff;border-radius:10px;padding:8px}
 .kod-sekret{font-family:ui-monospace,monospace;letter-spacing:.06em;font-size:15px}
 .kw small.brutto,small.brutto{display:block;font-weight:400;color:var(--mut);font-size:.82em}label small.brutto{margin-top:4px}
+.row-cnp,.lh-cnp{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) auto minmax(0,8em) minmax(0,8em)}.lh-cnp span:nth-child(n+4),.row-cnp .kw{text-align:right}
+@media(max-width:700px){.row-cnp{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.row-cnp .who{grid-row:span 2}.row-cnp .kw-b{grid-column:2;font-size:.85em;font-weight:500;color:var(--mut)}.row-cnp .kw-b::after{content:" brutto";font-weight:400}}

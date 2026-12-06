@@ -557,7 +557,7 @@ function cennik() {
   const przycisk = cnZakl === "dostawcy" ? `<button class="btn p" data-cn-nowy-dost ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""}>+ Dostawca</button>`
     : cnZakl === "produkty" ? `<button class="btn p" data-cn-nowy-prod ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""}>+ Produkt</button>` : "";
   const bezCeny = CN.prod.filter(p => p.aktywny && !cnNajlepsza(p.id)).length, stare = CN.prod.filter(p => { const n = cnNajlepsza(p.id); return n && n.wiek_dni > 90; }).length;
-  return `${pasekMfa()}<div class="head"><div><h1>Cennik</h1><p>${CN.prod.length} produktów · ${CN.dost.length} dostawców · ceny zakupu netto</p></div>${przycisk}</div>
+  return `${pasekMfa()}<div class="head"><div><h1>Cennik</h1><p>${CN.prod.length} produktów · ${CN.dost.length} dostawców · ceny zakupu netto i brutto</p></div>${przycisk}</div>
   <div class="figs"><div class="card fig1 hero"><span>Produkty z ceną</span><b>${CN.prod.length - bezCeny}</b><small>z ${CN.prod.length} w kartotece</small></div>
    <div class="card fig1"><span>Bez ceny zakupu</span><b style="color:${bezCeny ? "var(--warn)" : "inherit"}">${bezCeny}</b><small>${bezCeny ? "oferta pokaże „brak kosztu”" : "wszystko wycenione"}</small></div>
    <div class="card fig1"><span>Zmiany do decyzji</span><b style="color:${ocz ? "var(--warn)" : "inherit"}">${ocz}</b><small>${stare ? stare + " cen starszych niż 90 dni" : "ceny aktualne"}</small></div></div>
@@ -570,12 +570,13 @@ function cnListaProduktow() {
   const lista = CN.prod.filter(p => !cnKat || String(p.kategoria_id) === cnKat).filter(p => !q || [p.nazwa, p.producent, p.ean, cnKatN(p.kategoria_id), ...CN.pd.filter(x => String(x.produkt_id) === String(p.id)).map(x => x.kod_dostawcy + " " + x.nazwa_u_dostawcy)].join(" ").toLowerCase().includes(q));
   return `<div class="bar"><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="cn-szukaj" type="search" placeholder="Szukaj: nazwa, kod hurtowni, producent…" value="${esc(cnSzukaj)}" aria-label="Szukaj produktu"></label>
    <select id="cn-kat" aria-label="Kategoria" class="sel"><option value="">Wszystkie kategorie</option>${CN.kat.map(k => `<option value="${esc(k.id)}" ${cnKat === String(k.id) ? "selected" : ""}>${esc(k.nazwa)}</option>`).join("")}</select></div>
-  <div class="card list"><div class="lh lh-cn"><span>Produkt</span><span>Najtańszy dostawca</span><span>Data ceny</span><span>Cena zakupu netto / brutto</span></div>
+  <div class="card list"><div class="lh lh-cn lh-cnp"><span>Produkt</span><span>Najtańszy dostawca</span><span>Data ceny</span><span>Netto</span><span>Brutto (23%)</span></div>
   ${lista.map(p => { const n = cnNajlepsza(p.id);
-    return `<button class="row row-cn" data-cn-prod="${esc(p.id)}"><span class="who"><b>${esc(bezFikc(p.nazwa))}</b><small>${esc([cnKatN(p.kategoria_id), RODZ_PROD[p.rodzaj], p.producent].filter(Boolean).join(" · "))}${p.aktywny ? "" : " · nieaktywny"}</small></span>
+    return `<button class="row row-cn row-cnp" data-cn-prod="${esc(p.id)}"><span class="who"><b>${esc(bezFikc(p.nazwa))}</b><small>${esc([cnKatN(p.kategoria_id), RODZ_PROD[p.rodzaj], p.producent].filter(Boolean).join(" · "))}${p.aktywny ? "" : " · nieaktywny"}</small></span>
      <span class="c">${n ? esc(bezFikc(cnDost(n.dostawca_id))) : "–"}</span>
      <span class="tag ${!n || n.wiek_dni > 90 ? "n" : ""}">${!n ? "brak ceny" : n.wiek_dni > 90 ? n.wiek_dni + " dni" : esc(n.data_ceny)}</span>
-     <span class="kw">${n ? cena4(n.cena_jm_bazowa) + `<small> netto / ${esc(p.jm_bazowa)}</small><small class="brutto">${cena4(brutto(n.cena_jm_bazowa))} brutto</small>` : "–"}</span></button>`; }).join("") || `<div class="empty">${q ? "Nic nie znaleziono dla „" + esc(cnSzukaj) + "”." : "Brak produktów."}</div>`}</div>`;
+     <span class="kw">${n ? cena4(n.cena_jm_bazowa) + `<small> / ${esc(p.jm_bazowa)}</small>` : "–"}</span>
+     <span class="kw kw-b">${n ? cena4(brutto(n.cena_jm_bazowa)) + `<small> / ${esc(p.jm_bazowa)}</small>` : "–"}</span></button>`; }).join("") || `<div class="empty">${q ? "Nic nie znaleziono dla „" + esc(cnSzukaj) + "”." : "Brak produktów."}</div>`}</div>`;
 }
 function cnListaDostawcow() {
   return `<div class="card list"><div class="lh lh-cn"><span>Dostawca</span><span>NIP</span><span>Status</span><span>Produkty</span></div>
