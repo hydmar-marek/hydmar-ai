@@ -313,7 +313,7 @@ const ofertaAkt = () => O.find(o => String(o.id) === String(ofertaId));
 const edytowalna = () => aal2() && (ofertaAkt() || {}).status === "szkic";
 
 async function pobierzOferty() {
-  O = (await zapytanie("/rest/v1/oferty?select=id,numer,klient_id,obiekt_id,typ_oferty,tytul,status,data_oferty,wazna_do,warunki,suma_netto,suma_vat,suma_brutto,ma_blokady,robocze,created_at") || [])
+  O = (await zapytanie("/rest/v1/oferty?select=id,numer,klient_id,obiekt_id,typ_oferty,tytul,status,data_oferty,wazna_do,warunki,widok,suma_netto,suma_vat,suma_brutto,ma_blokady,robocze,created_at") || [])
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   if (ofertaId) await pobierzSzczegoly();
 }
@@ -375,7 +375,7 @@ function kartaOferty() {
     <span class="tag ${p.status_pozycji === "ok" ? "" : "n"}">${p.status_pozycji === "ok" ? "OK" : esc((p.status_pozycji || "do przeliczenia").replace(/_/g, " "))}</span><span class="kw">${zl(p.wartosc_netto)}</span></button>`;
   return `${pasekMfa()}<p style="margin:0 0 10px"><a href="#oferty" data-wroc style="color:var(--cu2);font-weight:600">← Wszystkie oferty</a></p>
   <div class="head"><div><h1>${esc(of.tytul)}</h1><p>${esc(of.numer)} · ${esc(nazwaKlienta(of.klient_id))} · ${esc(STATUS[of.status] || of.status)} · ważna do ${esc(of.wazna_do)}</p></div>
-  <div class="akcje">${ed ? `<button class="btn" data-przelicz>Przelicz</button><button class="btn p" data-poz-dodaj><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Dodaj pozycję</button>` : ""}${of.status === "szkic" ? `<button class="btn" data-asystent="${esc(of.id)}">✨ Popraw z asystentem</button>` : ""}<button class="btn" data-eksport="pdf">PDF</button><button class="btn" data-eksport="word">Word</button></div></div>
+  <div class="akcje">${ed ? `<button class="btn" data-przelicz>Przelicz</button><button class="btn p" data-poz-dodaj><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Dodaj pozycję</button>` : ""}${of.status === "szkic" ? `<button class="btn" data-asystent="${esc(of.id)}">✨ Popraw z asystentem</button>` : ""}<div class="seg" role="group" aria-label="Wydruk oferty">${[["sumy_sekcji", "Sumy działów"], ["szczegolowa", "Szczegółowy"]].map(([v, t]) => `<button data-widok-druku="${v}" aria-pressed="${widokDruku(of) === v}">${t}</button>`).join("")}</div><button class="btn" data-eksport="pdf">PDF</button><button class="btn" data-eksport="word">Word</button></div></div>
   <div class="figs"><div class="card fig1 hero"><span>Cena dla klienta (brutto)</span><b>${zl(of.suma_brutto)}</b><small>netto ${zl(of.suma_netto)} · VAT ${zl(of.suma_vat)}</small></div>
    <div class="card fig1"><span>Przewidywany zysk</span><b style="color:${sp.zysk < 0 ? "var(--warn)" : "inherit"}">${zl(sp.zysk)}</b><small>marża ${sp.marza.toFixed(1)}% · koszt ${zl(sp.koszt)}${sp.kosztNieznany ? ` · ${sp.kosztNieznany} poz. bez kosztu` : ""}</small></div>
    <div class="card fig1"><span>Obiekt</span><b style="font-size:20px">${esc(TYP_BUD[ob.typ_budynku] || "–")}</b><small>${[ob.adres, ob.powierzchnia_m2 ? ob.powierzchnia_m2 + " m²" : "", of.typ_oferty === "montaz" ? "montaż" : "sprzedaż materiału"].filter(Boolean).map(esc).join(" · ")}</small></div></div>
@@ -501,17 +501,25 @@ function kliknietaPozycja(id) {
 }
 
 // ---------------------------------------------------------------- dokument dla klienta: PDF albo Word (tylko ceny brutto)
+const widokLok = {};   // wybor widoku wydruku dla ofert, ktorych nie mozna juz zmienic w bazie
+const widokDruku = of => widokLok[of.id] || of.widok || "sumy_sekcji";
+async function ustawWidokDruku(w) {
+  const of = ofertaAkt(); widokLok[of.id] = w;
+  if (of.status === "szkic" && aal2()) { try { await zapytanie(`/rest/v1/oferty?id=eq.${encodeURIComponent(of.id)}`, { metoda: "PATCH", body: { widok: w } }); of.widok = w; } catch (e) { /* zostaje wybor lokalny */ } }
+  rysuj(); pokaz(w === "szczegolowa" ? "Wydruk: szczegółowy (każda pozycja)." : "Wydruk: tylko sumy działów.");
+}
 function daneDokumentu() {
   const of = ofertaAkt(), ob = OBI.find(o => String(o.id) === String(of.obiekt_id)) || {}, k = K.find(x => String(x.id) === String(of.klient_id)) || {};
   const brutto = p => Number(p.wartosc_netto || 0) * (1 + (VAT_PROC[p.stawka_vat] || 0) / 100);
   const widoczne = POZ.filter(p => p.widoczna !== false && p.status_pozycji === "ok");
   const blok = of.ma_blokady || POZ.some(p => p.status_pozycji !== "ok");
   const stawki = [...new Set(widoczne.map(p => p.stawka_vat + "%"))];
-  return { numer: of.numer, data: of.data_oferty, wazna: of.wazna_do, tytul: of.tytul, klient: nazwaKlienta(of.klient_id), klientAdres: k.adres || "",
+  const szczeg = widokDruku(of) === "szczegolowa";
+  return { szczegolowa: szczeg, numer: of.numer, data: of.data_oferty, wazna: of.wazna_do, tytul: of.tytul, klient: nazwaKlienta(of.klient_id), klientAdres: k.adres || "",
     obiekt: ob.adres || "", obiektOpis: [TYP_BUD[ob.typ_budynku], ob.powierzchnia_m2 ? ob.powierzchnia_m2 + " m²" : ""].filter(Boolean).join(", "),
     test: [PRODUKCJA ? "" : "WERSJA TESTOWA – DANE FIKCYJNE", blok ? "OFERTA ROBOCZA: NIE WSZYSTKIE POZYCJE SĄ WYCENIONE" : ""].filter(Boolean).join(" · "),
     sekcje: [...new Set(widoczne.map(p => p.sekcja))].map(s => ({ nazwa: s, suma: zl(widoczne.filter(p => p.sekcja === s).reduce((a, p) => a + brutto(p), 0)),
-      pozycje: widoczne.filter(p => p.sekcja === s).map(p => ({ nazwa: p.nazwa_dla_klienta, ilosc: liczba(p.ilosc) + " " + p.jm, brutto: zl(brutto(p)) })) })),
+      pozycje: !szczeg ? [] : widoczne.filter(p => p.sekcja === s).map(p => ({ nazwa: p.nazwa_dla_klienta, ilosc: liczba(p.ilosc) + " " + p.jm, brutto: zl(brutto(p)) })) })),
     razem: zl(of.suma_brutto), vatInfo: "Ceny zawierają podatek VAT" + (stawki.length ? " (" + stawki.join(", ") + ")" : "") + ".", warunki: of.warunki || "" };
 }
 async function eksport(rodzaj, przycisk) {
@@ -524,6 +532,7 @@ async function eksport(rodzaj, przycisk) {
 
 document.addEventListener("click", e => {
   if (e.target.closest("[data-wroc]")) { e.preventDefault(); ofertaId = null; return trasa(true); }
+  if (e.target.closest("[data-widok-druku]")) return ustawWidokDruku(e.target.closest("[data-widok-druku]").dataset.widokDruku);
   if (e.target.closest("[data-asystent]")) return asystent(e.target.closest("[data-asystent]").dataset.asystent);
   if (e.target.closest("[data-nowa-oferta]") && !e.target.closest("[data-nowa-oferta]").disabled) return formularzOferty();
   const o = e.target.closest("[data-oferta]"); if (o) return otworzOferte(o.dataset.oferta);

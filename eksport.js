@@ -93,7 +93,7 @@ async function pdfOferty(D) {
   for (const l of p.zawin(D.tytul, 16, P - M, "B")) { p.tekst(M, y, l, 16, "B", CIEMNY); y -= 20; }
   y -= 6;
   const K1 = P - 170, K2 = P;
-  const naglowekTabeli = () => { p.tekst(M, y, "Zakres", 9, "B", SZARY); p.tekst(K1, y, "Ilość", 9, "B", SZARY, "r"); p.tekst(K2, y, "Wartość brutto", 9, "B", SZARY, "r"); y -= 7; p.linia(M, y, P, y, GRANAT, 0.8); y -= 15; };
+  const naglowekTabeli = () => { p.tekst(M, y, "Zakres", 9, "B", SZARY); if (D.szczegolowa !== false) p.tekst(K1, y, "Ilość", 9, "B", SZARY, "r"); p.tekst(K2, y, "Wartość brutto", 9, "B", SZARY, "r"); y -= 7; p.linia(M, y, P, y, GRANAT, 0.8); y -= 15; };
   const miejsce = h => { if (y - h < 70) { p.tekst(P, 40, "ciąg dalszy na następnej stronie", 8, "R", SZARY, "r"); p.nowaStrona(); y = p.H - 56; glowa(); naglowekTabeli(); } };
   naglowekTabeli();
   for (const s of D.sekcje) {
@@ -126,7 +126,7 @@ async function wordOferty(D) {
     borders: { top: brak, left: brak, right: brak, bottom: { style: BorderStyle.SINGLE, size: o.gruba ? 12 : 4, color: o.gruba ? GR : "DDE3E8" } },
     margins: { top: 60, bottom: 60, left: 80, right: 80 } });
   const wiersz = (a, b, c, o = {}) => new TableRow({ children: [kom(a, { ...o, w: 62 }), kom(b, { ...o, w: 16, align: AlignmentType.RIGHT }), kom(c, { ...o, w: 22, align: AlignmentType.RIGHT })] });
-  const wiersze = [wiersz("Zakres", "Ilość", "Wartość brutto", { bold: true, color: SZ, size: 9, gruba: true })];
+  const wiersze = [wiersz("Zakres", D.szczegolowa === false ? "" : "Ilość", "Wartość brutto", { bold: true, color: SZ, size: 9, gruba: true })];
   for (const s of D.sekcje) {
     wiersze.push(new TableRow({ children: [kom(s.nazwa, { bold: true, color: GR, tlo: "EEF3F6", w: 62 }), kom("", { tlo: "EEF3F6", w: 16 }), kom(s.suma, { bold: true, color: GR, tlo: "EEF3F6", w: 22, align: AlignmentType.RIGHT })] }));
     for (const w of s.pozycje) wiersze.push(wiersz(w.nazwa, w.ilosc, w.brutto));
