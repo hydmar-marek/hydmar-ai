@@ -329,11 +329,29 @@ async function pobierzSzczegoly() {
 async function otworzOferte(id) { ofertaId = id; try { await pobierzSlowniki(); await pobierzSzczegoly(); } catch (e) { pokaz(e.message); } rysuj(); window.scrollTo(0, 0); }
 
 const przyciskNowaOferta = () => `<button class="btn p" data-nowa-oferta ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Nowa oferta</button>`;
+// ---------------------------------------------------------------- asystent wycen: Claude (subskrypcja Marka) + lacze "HYDMAR wyceny"
+function asystent(ofId) {
+  const of = ofId ? O.find(o => String(o.id) === String(ofId)) : null;
+  otworz(of ? "Popraw ofertę z asystentem" : "Wycena z asystentem", `<form class="fl" id="form-as" novalidate>
+   <p class="info" style="margin:0">Otworzy się Claude z gotowym poleceniem. W rozmowie musi być włączone łącze <b>HYDMAR wyceny</b> (przycisk + w czacie). Asystent dobierze materiał z cennika, zaproponuje robociznę i zapisze <b>szkic</b> – zatwierdzasz tutaj, w Ofertach.</p>
+   <label>${of ? `Co zmienić w ofercie ${esc(of.numer)}?` : "Co wycenić?"}<textarea id="as-tekst" rows="5" placeholder="${of ? "np. dodaj sterownik ST-294, robocizna 1800 zł, usuń poz. 3" : "np. Jan Kowalski, Chełm Śląski, tel. 600… – kotłownia z zaworem 4-drogowym i siłownikiem, dom 120 m²"}"></textarea></label>
+   <p class="err" id="blad" hidden></p></form>`,
+   `<button class="btn" data-close>Anuluj</button><button class="btn p" id="as-ok">Otwórz w Claude</button>`);
+  setTimeout(() => $("#as-tekst").focus(), 50);
+  $("#as-ok").onclick = () => {
+    const t = $("#as-tekst").value.trim();
+    if (t.length < 5) { $("#blad").textContent = "Napisz, co wycenić."; $("#blad").hidden = false; return; }
+    const pol = of ? `Użyj łącza HYDMAR wyceny. Popraw szkic oferty ${of.numer} (oferta_id ${of.id}): ${t}\nPo zmianach pokaż podsumowanie oferty.`
+                   : `Użyj łącza HYDMAR wyceny. Przygotuj szkic oferty: ${t}\nMateriały tylko z cennika, robociznę zaproponuj jako ryczałt (pokaż mi kwotę przed zapisem). Na koniec pokaż podsumowanie oferty.`;
+    window.open("https://claude.ai/new?q=" + encodeURIComponent(pol), "_blank", "noopener");
+    zamknij(); pokaz("Otwarto Claude. Gdy asystent zapisze szkic, kliknij Odśwież w Ofertach.");
+  };
+}
 function listaOfert() {
-  return `${pasekMfa()}<div class="head"><div><h1>Oferty</h1><p>${O.length} ofert · ceny liczy baza HYDMAR (koszt zakupu + narzut, VAT według reguł)</p></div>${przyciskNowaOferta()}</div>
+  return `${pasekMfa()}<div class="head"><div><h1>Oferty</h1><p>${O.length} ofert · ceny liczy baza HYDMAR (koszt zakupu + narzut, VAT według reguł)</p></div><div class="akcje"><button class="btn" data-odswiez>Odśwież</button><button class="btn" data-asystent>✨ Wycena z asystentem</button>${przyciskNowaOferta()}</div></div>
   <div class="card list"><div class="lh lh-of"><span>Numer</span><span>Klient i tytuł</span><span>Status</span><span>Brutto</span></div>
   ${O.map(o => `<button class="row row-of" data-oferta="${esc(o.id)}"><span class="c nr">${esc(o.numer)}</span><span class="who"><b>${esc(nazwaKlienta(o.klient_id))}</b><small>${esc(o.tytul)} · ${esc(o.data_oferty)}</small></span><span class="tag ${o.ma_blokady ? "n" : ""}">${esc(STATUS[o.status] || o.status)}${o.ma_blokady && o.status === "szkic" ? " · do uzupełnienia" : ""}</span><span class="kw">${zl(o.suma_brutto)}</span></button>`).join("") || `<div class="empty">Brak ofert. Utwórz pierwszą.</div>`}</div>
-  <p class="note" style="margin-top:12px">${UWAGA_DANE}Pozycji nie da się usuwać (zasada bazy); błędną pozycję popraw albo ustaw jej ilość.</p>`;
+  <p class="note" style="margin-top:12px">${UWAGA_DANE}Pozycje szkicu usuwa asystent (łącze „HYDMAR wyceny” w Claude); w panelu popraw ilość albo cenę.</p>`;
 }
 
 function podsumowanie() {
@@ -357,7 +375,7 @@ function kartaOferty() {
     <span class="tag ${p.status_pozycji === "ok" ? "" : "n"}">${p.status_pozycji === "ok" ? "OK" : esc((p.status_pozycji || "do przeliczenia").replace(/_/g, " "))}</span><span class="kw">${zl(p.wartosc_netto)}</span></button>`;
   return `${pasekMfa()}<p style="margin:0 0 10px"><a href="#oferty" data-wroc style="color:var(--cu2);font-weight:600">← Wszystkie oferty</a></p>
   <div class="head"><div><h1>${esc(of.tytul)}</h1><p>${esc(of.numer)} · ${esc(nazwaKlienta(of.klient_id))} · ${esc(STATUS[of.status] || of.status)} · ważna do ${esc(of.wazna_do)}</p></div>
-  <div class="akcje">${ed ? `<button class="btn" data-przelicz>Przelicz</button><button class="btn p" data-poz-dodaj><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Dodaj pozycję</button>` : ""}<button class="btn" data-eksport="pdf">PDF</button><button class="btn" data-eksport="word">Word</button></div></div>
+  <div class="akcje">${ed ? `<button class="btn" data-przelicz>Przelicz</button><button class="btn p" data-poz-dodaj><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Dodaj pozycję</button>` : ""}${of.status === "szkic" ? `<button class="btn" data-asystent="${esc(of.id)}">✨ Popraw z asystentem</button>` : ""}<button class="btn" data-eksport="pdf">PDF</button><button class="btn" data-eksport="word">Word</button></div></div>
   <div class="figs"><div class="card fig1 hero"><span>Cena dla klienta (brutto)</span><b>${zl(of.suma_brutto)}</b><small>netto ${zl(of.suma_netto)} · VAT ${zl(of.suma_vat)}</small></div>
    <div class="card fig1"><span>Przewidywany zysk</span><b style="color:${sp.zysk < 0 ? "var(--warn)" : "inherit"}">${zl(sp.zysk)}</b><small>marża ${sp.marza.toFixed(1)}% · koszt ${zl(sp.koszt)}${sp.kosztNieznany ? ` · ${sp.kosztNieznany} poz. bez kosztu` : ""}</small></div>
    <div class="card fig1"><span>Obiekt</span><b style="font-size:20px">${esc(TYP_BUD[ob.typ_budynku] || "–")}</b><small>${[ob.adres, ob.powierzchnia_m2 ? ob.powierzchnia_m2 + " m²" : "", of.typ_oferty === "montaz" ? "montaż" : "sprzedaż materiału"].filter(Boolean).map(esc).join(" · ")}</small></div></div>
@@ -505,6 +523,7 @@ async function eksport(rodzaj, przycisk) {
 
 document.addEventListener("click", e => {
   if (e.target.closest("[data-wroc]")) { e.preventDefault(); ofertaId = null; return trasa(true); }
+  if (e.target.closest("[data-asystent]")) return asystent(e.target.closest("[data-asystent]").dataset.asystent);
   if (e.target.closest("[data-nowa-oferta]") && !e.target.closest("[data-nowa-oferta]").disabled) return formularzOferty();
   const o = e.target.closest("[data-oferta]"); if (o) return otworzOferte(o.dataset.oferta);
   if (e.target.closest("[data-poz-dodaj]")) return pobierzSlowniki().then(() => formularzPozycji()).catch(er => pokaz(er.message));
