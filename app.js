@@ -723,6 +723,35 @@ function cnFormPowiazania(produktId) {
     catch (e) { b.textContent = e.status === 409 ? "Ten kod jest już przypisany u tego dostawcy." : e.message; b.hidden = false; bt.disabled = false; bt.textContent = "Dodaj"; }
   };
 }
+// ---------------------------------------------------------------- karta dostawcy: co od niego kupilem (produkty i faktury)
+async function cnOtworzDostawce(id) {
+  const d = CN.dost.find(x => String(x.id) === String(id)); if (!d) return;
+  let fa = [], poz = [];
+  try {
+    fa = (await zapytanie(`/rest/v1/faktury_zakupowe?select=id,numer,data,suma_netto,numer_ksef&dostawca_id=eq.${encodeURIComponent(id)}&order=data.desc`)) || [];
+    if (fa.length) poz = (await zapytanie(`/rest/v1/faktury_pozycje?select=faktura_id,dopasowany_pd_id,ilosc,jm,cena_netto,wartosc_netto&faktura_id=in.(${fa.map(f => Number(f.id)).join(",")})`)) || [];
+  } catch (e) { return pokaz(e.message); }
+  const dataF = Object.fromEntries(fa.map(f => [f.id, f.data]));
+  const zakupy = {};   // pd_id -> { ile faktur, ilosc, wartosc, ostatnio }
+  for (const p of poz) { if (!p.dopasowany_pd_id) continue; const z = zakupy[p.dopasowany_pd_id] ||= { n: 0, ilosc: 0, wart: 0, ost: "" };
+    z.n++; z.ilosc += Number(p.ilosc) || 0; z.wart += Number(p.wartosc_netto) || 0; if ((dataF[p.faktura_id] || "") > z.ost) z.ost = dataF[p.faktura_id]; }
+  const pds = CN.pd.filter(x => String(x.dostawca_id) === String(id)).map(x => ({ x, p: cnProd(x.produkt_id) || {}, a: cnAkt(x.id), z: zakupy[x.id] }))
+    .sort((u, w) => String((w.z && w.z.ost) || "").localeCompare(String((u.z && u.z.ost) || "")) || String(u.p.nazwa).localeCompare(String(w.p.nazwa), "pl"));
+  const suma = fa.reduce((t, f) => t + (Number(f.suma_netto) || 0), 0);
+  const wiersz = ({ x, p, a, z }) => `<tr class="klik" data-cn-prod="${esc(x.produkt_id)}"><td><b>${esc(bezFikc(p.nazwa || x.nazwa_u_dostawcy))}</b><small>kod ${esc(x.kod_dostawcy)}${z ? ` · kupione ${liczba(Math.round(z.ilosc * 100) / 100)} ${esc(x.jm_dostawcy)}, ${z.n}× , ostatnio ${esc(z.ost)}` : ""}</small></td>
+    <td class="r">${a ? zl(a.cena_jm_dostawcy) : "–"}<small>/ ${esc(x.jm_dostawcy)}</small></td><td class="r">${a ? zl(brutto(a.cena_jm_dostawcy)) : "–"}</td></tr>`;
+  otworz(bezFikc(d.nazwa), `<dl class="dl"><dt>NIP</dt><dd>${esc(d.nip || "–")}</dd><dt>Status</dt><dd>${d.aktywny ? "aktywny" : "nieaktywny – faktury nie trafiają do cennika"}</dd>
+     <dt>Faktury</dt><dd>${fa.length}${fa.length ? ` · ${zl(suma)} netto · ${zl(brutto(suma))} brutto` : ""}</dd><dt>Produkty</dt><dd>${pds.length}</dd></dl>
+   ${pds.length > 8 ? `<label class="search" style="margin:12px 0 0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="ds-szukaj" type="search" placeholder="Szukaj w produktach tej firmy…" aria-label="Szukaj w produktach dostawcy"></label>` : ""}
+   <h3 class="pd-h">Produkty od tej firmy</h3>
+   ${pds.length ? `<table class="hist ds-prod"><thead><tr><th>Produkt</th><th class="r">Netto</th><th class="r">Brutto</th></tr></thead><tbody>${pds.map(wiersz).join("")}</tbody></table>`
+     : `<p class="note">Brak produktów z faktur tej firmy${d.aktywny ? "" : " (firma wyłączona)"}.</p>`}
+   ${fa.length ? `<h3 class="pd-h">Faktury</h3><table class="hist"><thead><tr><th>Data</th><th>Numer</th><th class="r">Netto</th><th class="r">Brutto</th></tr></thead><tbody>${fa.map(f => `<tr><td>${esc(f.data)}</td><td>${esc(f.numer)}</td><td class="r">${zl(f.suma_netto)}</td><td class="r">${zl(brutto(f.suma_netto))}</td></tr>`).join("")}</tbody></table>` : ""}`,
+   `<button class="btn" data-cn-edytuj-dost="${esc(d.id)}" ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""} style="margin-right:auto">Edytuj dostawcę</button><button class="btn p" data-close>Zamknij</button>`);
+  const sz = $("#ds-szukaj");
+  if (sz) sz.oninput = () => { const q = sz.value.trim().toLowerCase(); document.querySelectorAll(".ds-prod tbody tr").forEach(tr => { tr.hidden = !!q && !tr.innerText.toLowerCase().includes(q); }); };
+}
+
 function cnFormDostawcy(d) {
   const nowy = !d; d = d || { aktywny: true, rabat_domyslny_proc: 0 };
   const ile = nowy ? 0 : CN.pd.filter(x => String(x.dostawca_id) === String(d.id)).length;
@@ -749,7 +778,8 @@ document.addEventListener("click", e => {
   let x;
   if ((x = g("[data-cn-zakl]"))) { cnZakl = x.dataset.cnZakl; return rysuj(); }
   if ((x = g("[data-cn-prod]"))) return cnOtworzProdukt(x.dataset.cnProd);
-  if ((x = g("[data-cn-dost]"))) return cnFormDostawcy(CN.dost.find(d => String(d.id) === x.dataset.cnDost));
+  if ((x = g("[data-cn-dost]"))) return cnOtworzDostawce(x.dataset.cnDost);
+  if ((x = g("[data-cn-edytuj-dost]")) && !x.disabled) return cnFormDostawcy(CN.dost.find(d => String(d.id) === x.dataset.cnEdytujDost));
   if ((x = g("[data-cn-cena]")) && !x.disabled) return cnFormCeny(x.dataset.cnCena);
   if ((x = g("[data-cn-dodaj-pd]")) && !x.disabled) return cnFormPowiazania(x.dataset.cnDodajPd);
   if ((x = g("[data-cn-edytuj-prod]")) && !x.disabled) return cnFormProduktu(cnProd(x.dataset.cnEdytujProd));
