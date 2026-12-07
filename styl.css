@@ -304,3 +304,13 @@ main{padding:28px clamp(16px,3.5vw,44px) 40px;max-width:1240px;width:100%}
 .trend.gora{color:#b42318;background:#fde7e5}
 .trend.dol{color:#1d7a4f;background:#e3f4ea}
 .row-cn .kw .trend{display:block;width:fit-content;margin:3px 0 0 auto}
+/* CENNIK: ceny w sklepach internetowych */
+.trend.net{color:#0b5cad;background:#e2efff}
+.net-lista{display:grid;gap:8px}
+.net-w{display:flex;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.net-w>div:first-child{display:grid;gap:2px;min-width:0}
+.net-w small{color:var(--mut);font-size:12px;overflow-wrap:anywhere}
+.net-w small.ostrz{color:var(--warn)}
+.net-c{display:grid;justify-items:end;gap:2px;text-align:right;white-space:nowrap}
+.net-c .trend{margin:2px 0 0}
+.lnk-btn{min-height:32px;padding:0 10px;font-size:12px;margin-top:4px}

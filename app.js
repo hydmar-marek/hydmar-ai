@@ -587,11 +587,14 @@ async function pobierzCennik() {
     zapytanie("/rest/v1/wnioski_zmian?select=id,rodzaj,dane_przed,dane_po,uzasadnienie,zglosil,status,utworzono,wygasa,decyzja_kto,decyzja_kiedy,komentarz&rodzaj=eq.nowa_cena"),
     zapytanie("/rest/v1/jednostki?select=kod,opis")]);
   // trend ceny: aktualna cena dostawcy vs ostatnia INNA cena wczesniej (historia z faktur; ceny poprawione korekta pomijamy)
-  let hist = [];
+  let hist = [], net = [];
   try { hist = await zapytanie("/rest/v1/ceny_zakupu?select=id,produkt_dostawcy_id,data_ceny,cena_netto,korekta_do_id") || []; } catch (e) {}
+  try { net = await zapytanie("/rest/v1/ceny_internetowe?select=id,produkt_id,url,sklep,nazwa_w_sklepie,cena_brutto,ilosc_jm,wysylka_brutto,cena_poprzednia_brutto,dostepny,pewnosc,zrodlo,sprawdzono,blad,uwagi&aktywny=eq.true") || []; } catch (e) {}
+  const netWg = {}; for (const c of net) (netWg[c.produkt_id] = netWg[c.produkt_id] || []).push(c);
   CN = { prod: (prod || []).sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl")), kat: (kat || []).sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl")),
          dost: (dost || []).sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl")), pd: pd || [], akt: akt || [],
          wn: (wn || []).sort((a, b) => String(b.utworzono).localeCompare(String(a.utworzono))), jm: (jm || []).sort((a, b) => a.kod.localeCompare(b.kod, "pl")) };
+  CN.net = netWg;
   const poprawione = new Set(hist.filter(c => c.korekta_do_id).map(c => String(c.korekta_do_id)));
   const wgPd = {}; for (const c of hist) if (!poprawione.has(String(c.id))) (wgPd[c.produkt_dostawcy_id] = wgPd[c.produkt_dostawcy_id] || []).push(c);
   CN.trend = {};
@@ -605,6 +608,15 @@ async function pobierzCennik() {
 }
 // znacznik przy cenie: ▲ podrozal (czerwony) / ▼ potanial (zielony), zmiany ponizej 0,5% pomijamy
 const cnTrendPd = pdId => { const t = CN.trend && CN.trend[pdId]; return t && Math.abs(t.zm) >= 0.5 ? t : null; };
+// ceny z internetu (P12): najtansza oferta w przeliczeniu na jm z cennika, porownanie BRUTTO z cena zakupu brutto
+const NET_PROG = 10;   // znacznik "taniej w internecie" od 10% (decyzja Marka)
+const cnNetJm = c => Number(c.cena_brutto) / Number(c.ilosc_jm || 1);
+// do znacznika liczy sie tylko oferta, ktora da sie zamowic (sklep nie pokazuje "niedostepny")
+const cnNetNaj = pid => ((CN.net && CN.net[pid]) || []).filter(c => c.dostepny !== false).sort((a, b) => cnNetJm(a) - cnNetJm(b))[0];
+const cnNetRoznica = pid => { const c = cnNetNaj(pid), n = cnNajlepsza(pid); if (!c || !n) return null; const zak = brutto(n.cena_jm_bazowa); return zak > 0 ? 100 * (cnNetJm(c) - zak) / zak : null; };
+const cnNetTaniej = pid => { const r = cnNetRoznica(pid); return r != null && r <= -NET_PROG; };
+const cnNetZnacznik = (pid, jm) => { if (!cnNetTaniej(pid)) return ""; const c = cnNetNaj(pid), r = cnNetRoznica(pid);
+  return `<em class="trend net" title="${esc(c.sklep)}: ${zl(cnNetJm(c))} brutto / ${esc(jm || "")}${c.wysylka_brutto ? " + wysyłka " + zl(c.wysylka_brutto) : ""} (sprawdzono ${esc(String(c.sprawdzono).slice(0, 10))})">🌐 ${Math.abs(r).toLocaleString("pl-PL", { maximumFractionDigits: 0 })}% taniej</em>`; };
 const cnZnacznik = (pdId, jm) => { const t = cnTrendPd(pdId); if (!t) return "";
   return `<em class="trend ${t.zm > 0 ? "gora" : "dol"}" title="Poprzednio ${zl(t.poprz)} netto / ${esc(jm || "")} (${esc(t.data)})">${t.zm > 0 ? "▲" : "▼"} ${Math.abs(t.zm).toLocaleString("pl-PL", { maximumFractionDigits: 1 })}%</em>`; };
 const cnDost = id => (CN.dost.find(d => String(d.id) === String(id)) || {}).nazwa || "dostawca nr " + id;
@@ -623,7 +635,7 @@ function cennik() {
   const przycisk = cnZakl === "dostawcy" ? `<button class="btn p" data-cn-nowy-dost ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""}>+ Dostawca</button>`
     : cnZakl === "produkty" ? `<button class="btn p" data-cn-nowy-prod ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""}>+ Produkt</button>` : "";
   const bezCeny = CN.prod.filter(p => p.aktywny && !cnNajlepsza(p.id)).length, stare = CN.prod.filter(p => { const n = cnNajlepsza(p.id); return n && n.wiek_dni > 90; }).length;
-  return `${pasekMfa()}<div class="head"><div><h1>Cennik</h1><p>${CN.prod.length} produktów · ${CN.dost.length} dostawców · ceny zakupu netto i brutto</p></div>${przycisk}</div>
+  return `${pasekMfa()}<div class="head"><div><h1>Cennik</h1><p>${CN.prod.length} produktów · ${CN.dost.length} dostawców · ceny zakupu netto i brutto${(() => { const t = CN.prod.filter(p => cnNetTaniej(p.id)).length; return t ? ` · <a href="#cennik" data-cn-net-filtr style="color:var(--cu2);font-weight:600">🌐 ${t} taniej w internecie</a>` : ""; })()}</p></div>${przycisk}</div>
   <div class="figs"><div class="card fig1 hero"><span>Produkty z ceną</span><b>${CN.prod.length - bezCeny}</b><small>z ${CN.prod.length} w kartotece</small></div>
    <div class="card fig1"><span>Bez ceny zakupu</span><b style="color:${bezCeny ? "var(--warn)" : "inherit"}">${bezCeny}</b><small>${bezCeny ? "oferta pokaże „brak kosztu”" : "wszystko wycenione"}</small></div>
    <div class="card fig1"><span>Zmiany do decyzji</span><b style="color:${ocz ? "var(--warn)" : "inherit"}">${ocz}</b><small>${stare ? stare + " cen starszych niż 90 dni" : "ceny aktualne"}</small></div></div>
@@ -633,13 +645,13 @@ function cennik() {
 }
 function cnListaProduktow() {
   const q = cnSzukaj.trim();
-  const zKat = CN.prod.filter(p => (!cnKat || String(p.kategoria_id) === cnKat) && (!cnTrend || (() => { const n = cnNajlepsza(p.id), t = n && cnTrendPd(n.pd_id); return t && (cnTrend === "gora" ? t.zm > 0 : t.zm < 0); })()));
+  const zKat = CN.prod.filter(p => (!cnKat || String(p.kategoria_id) === cnKat) && (!cnTrend || (() => { const n = cnNajlepsza(p.id), t = n && cnTrendPd(n.pd_id); return cnTrend === "net" ? cnNetTaniej(p.id) : t && (cnTrend === "gora" ? t.zm > 0 : t.zm < 0); })()));
   // madra wyszukiwarka (wyszukiwarka.js): 4-drogowy = 4D, 1" = 1 cal, piec = kociol, poczatki slow, literowki
   const wynikSz = HSzukaj.filtruj(zKat, q, p => [p.nazwa, p.producent, p.ean, cnKatN(p.kategoria_id), ...CN.pd.filter(x => String(x.produkt_id) === String(p.id)).map(x => x.kod_dostawcy + " " + x.nazwa_u_dostawcy)].join(" "));
   const podobne = !wynikSz.trafione.length && wynikSz.podobne.length, lista = podobne ? wynikSz.podobne.slice(0, 60) : wynikSz.trafione;
   return `<div class="bar"><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="cn-szukaj" type="search" placeholder="Szukaj: nazwa, kod hurtowni, producent…" value="${esc(cnSzukaj)}" aria-label="Szukaj produktu"></label>
    <select id="cn-kat" aria-label="Kategoria" class="sel"><option value="">Wszystkie kategorie</option>${CN.kat.map(k => `<option value="${esc(k.id)}" ${cnKat === String(k.id) ? "selected" : ""}>${esc(k.nazwa)}</option>`).join("")}</select>
-   <select id="cn-trend" aria-label="Zmiana ceny" class="sel"><option value="">Wszystkie ceny</option><option value="gora" ${cnTrend === "gora" ? "selected" : ""}>▲ Podrożały</option><option value="dol" ${cnTrend === "dol" ? "selected" : ""}>▼ Potaniały</option></select></div>
+   <select id="cn-trend" aria-label="Zmiana ceny" class="sel"><option value="">Wszystkie ceny</option><option value="gora" ${cnTrend === "gora" ? "selected" : ""}>▲ Podrożały</option><option value="dol" ${cnTrend === "dol" ? "selected" : ""}>▼ Potaniały</option><option value="net" ${cnTrend === "net" ? "selected" : ""}>🌐 Taniej w internecie</option></select></div>
   ${podobne ? `<p class="note" style="margin:0 0 10px">Nie ma dokładnie „${esc(q)}” – pokazuję najbardziej podobne.</p>` : ""}
   <div class="card list"><div class="lh lh-cn lh-cnp"><span>Produkt</span><span>Najtańszy dostawca</span><span>Data ceny</span><span>Netto</span><span>Brutto (23%)</span></div>
   ${lista.map(p => { const n = cnNajlepsza(p.id);
@@ -647,7 +659,7 @@ function cnListaProduktow() {
      <span class="c">${n ? esc(bezFikc(cnDost(n.dostawca_id))) : "–"}</span>
      <span class="tag ${!n || n.wiek_dni > 90 ? "n" : ""}">${!n ? "brak ceny" : n.wiek_dni > 90 ? n.wiek_dni + " dni" : esc(n.data_ceny)}</span>
      <span class="kw">${n ? cena4(n.cena_jm_bazowa) + `<small> / ${esc(p.jm_bazowa)}</small>` + cnZnacznik(n.pd_id, (cnPd(n.pd_id) || {}).jm_dostawcy) : "–"}</span>
-     <span class="kw kw-b">${n ? cena4(brutto(n.cena_jm_bazowa)) + `<small> / ${esc(p.jm_bazowa)}</small>` : "–"}</span></button>`; }).join("") || `<div class="empty">${q ? "Nic nie znaleziono dla „" + esc(cnSzukaj) + "”." : "Brak produktów."}</div>`}</div>`;
+     <span class="kw kw-b">${n ? cena4(brutto(n.cena_jm_bazowa)) + `<small> / ${esc(p.jm_bazowa)}</small>` + cnNetZnacznik(p.id, p.jm_bazowa) : "–"}</span></button>`; }).join("") || `<div class="empty">${q ? "Nic nie znaleziono dla „" + esc(cnSzukaj) + "”." : "Brak produktów."}</div>`}</div>`;
 }
 function cnListaDostawcow() {
   return `<div class="card list"><div class="lh lh-cn"><span>Dostawca</span><span>NIP</span><span>Status</span><span>Produkty</span></div>
@@ -690,8 +702,56 @@ async function cnOtworzProdukt(id) {
   otworz(bezFikc(p.nazwa), `<dl class="dl"><dt>Kategoria</dt><dd>${esc(cnKatN(p.kategoria_id) || "–")}</dd><dt>Rodzaj</dt><dd>${esc(RODZ_PROD[p.rodzaj] || p.rodzaj)}${p.grupa_urzadzen ? " · " + esc(GRUPY[p.grupa_urzadzen]) : ""}</dd><dt>Jednostka</dt><dd>${esc(p.jm_bazowa)}</dd>
      ${p.producent ? `<dt>Producent</dt><dd>${esc(p.producent)}</dd>` : ""}${p.ean ? `<dt>EAN</dt><dd>${esc(p.ean)}</dd>` : ""}<dt>Koszt do ofert</dt><dd>${n ? cena4(n.cena_jm_bazowa) + " netto · " + cena4(brutto(n.cena_jm_bazowa)) + " brutto / " + esc(p.jm_bazowa) : "brak – oferta pokaże „brak kosztu”"}</dd>
      <dt>W ofertach</dt><dd>${p.czy_do_ofert && p.aktywny ? "tak" : "nie"}</dd></dl>
-   <h3 class="pd-h">Dostawcy i historia cen</h3>${pds.map(blok).join("") || `<p class="note">Produkt nie ma jeszcze dostawcy. Dodaj dostawcę z kodem hurtowni, potem cenę.</p>`}`,
+   <h3 class="pd-h">Dostawcy i historia cen</h3>${pds.map(blok).join("") || `<p class="note">Produkt nie ma jeszcze dostawcy. Dodaj dostawcę z kodem hurtowni, potem cenę.</p>`}
+   ${cnNetSekcja(p, n)}`,
    `<button class="btn" data-cn-edytuj-prod="${esc(p.id)}" ${ed} style="margin-right:auto">Edytuj produkt</button><button class="btn" data-cn-dodaj-pd="${esc(p.id)}" ${ed}>+ Dostawca</button><button class="btn p" data-close>Zamknij</button>`);
+}
+
+// ---------------------------------------------------------------- ceny w sklepach internetowych (karta produktu)
+function cnNetSekcja(p, n) {
+  const l = ((CN.net && CN.net[p.id]) || []).slice().sort((a, b) => cnNetJm(a) - cnNetJm(b)), ed = aal2() ? "" : "disabled title=\"Wymaga kodu MFA\"";
+  const zak = n ? brutto(n.cena_jm_bazowa) : null;
+  return `<h3 class="pd-h">Ceny w internecie</h3>${l.length ? `<div class="net-lista">${l.map(c => { const j = cnNetJm(c), r = zak ? 100 * (j - zak) / zak : null;
+    return `<div class="net-w"><div><a class="lnk" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(c.sklep)} ↗</a>${c.pewnosc === "prawdopodobne" ? ` <span class="tag n" title="${esc(c.uwagi || "odpowiednik, nie ten sam model")}">odpowiednik</span>` : ""}${c.dostepny === false ? ` <span class="tag n">niedostępny</span>` : ""}
+      <small>${esc(c.nazwa_w_sklepie || "")}${c.uwagi ? " · " + esc(c.uwagi) : ""}</small>
+      <small>sprawdzono ${esc(String(c.sprawdzono).slice(0, 10))} · ${c.zrodlo === "bot" ? "dodał bot" : c.zrodlo === "recznie" ? "dodano ręcznie" : "automat"}${c.cena_poprzednia_brutto ? ` · wcześniej ${zl(c.cena_poprzednia_brutto)}` : ""}</small>
+      ${c.blad ? `<small class="ostrz">⚠ ${esc(c.blad)}</small>` : ""}</div>
+     <div class="net-c"><b>${zl(c.cena_brutto)}</b><small>brutto${Number(c.ilosc_jm) !== 1 ? ` za ${liczba(c.ilosc_jm)} ${esc(p.jm_bazowa)} · ${cena4(j)} / ${esc(p.jm_bazowa)}` : ""}</small>${c.wysylka_brutto ? `<small>+ wysyłka ${zl(c.wysylka_brutto)}</small>` : ""}
+      ${r != null ? `<em class="trend ${r <= -NET_PROG ? "net" : r < 0 ? "dol" : "gora"}">${r < 0 ? "taniej" : "drożej"} o ${Math.abs(r).toLocaleString("pl-PL", { maximumFractionDigits: 1 })}%</em>` : ""}
+      <button class="btn lnk-btn" data-cn-net-usun="${esc(c.id)}" ${ed}>Usuń</button></div></div>`; }).join("")}</div>
+     <p class="note">Porównanie brutto z ceną zakupu brutto${zak ? ` (${zl(zak)} / ${esc(p.jm_bazowa)})` : ""}, bez kosztu wysyłki. Automat odświeża ceny co noc.</p>`
+   : `<p class="note">Brak cen z internetu. Poproś bota w Claude: „sprawdź ceny w internecie dla ${esc(bezFikc(p.nazwa))}” albo dodaj link ręcznie.</p>`}
+   <p><button class="btn" data-cn-net-dodaj="${esc(p.id)}" ${ed}>+ Link ze sklepu</button></p>`;
+}
+function cnFormNet(pid) {
+  const p = cnProd(pid);
+  otworz("Cena w sklepie internetowym", `<form class="fl" id="form-net" novalidate><p class="info" style="margin:0"><b>${esc(bezFikc(p.nazwa))}</b> · jednostka w cenniku: ${esc(p.jm_bazowa)}</p>
+   <label>Link do strony produktu w sklepie *<input id="n-url" type="url" inputmode="url" placeholder="https://sklep.pl/produkt/..."></label>
+   <div class="g2"><label>Cena brutto ze strony *<input id="n-cena" type="number" inputmode="decimal" min="0" step="0.01"></label>
+   <label>Ile ${esc(p.jm_bazowa)} w tej ofercie<input id="n-ilosc" type="number" inputmode="decimal" min="0" step="0.001" value="1"></label></div>
+   <label>Wysyłka brutto (opcjonalnie)<input id="n-wys" type="number" inputmode="decimal" min="0" step="0.01"></label>
+   <p class="err" id="blad" hidden></p></form>`, `<button class="btn" data-close>Anuluj</button><button class="btn p" id="n-ok">Zapisz</button>`);
+  $("#n-ok").onclick = async () => {
+    const b = $("#blad"), url = $("#n-url").value.trim(), cena = Number($("#n-cena").value), il = Number($("#n-ilosc").value || 1), bt = $("#n-ok");
+    const bl = []; if (!/^https:\/\/[^\s/]+\.[^\s/]+\/\S*$/.test(url)) bl.push("Podaj link https:// do strony produktu."); if (!(cena > 0)) bl.push("Podaj cenę brutto."); if (!(il > 0)) bl.push("Ilość musi być większa od zera.");
+    if (bl.length) { b.textContent = bl.join(" "); b.hidden = false; return; }
+    bt.disabled = true; bt.textContent = "Zapisywanie…";
+    try {
+      const w = await zapytanie("/rest/v1/ceny_internetowe?select=id", { metoda: "POST", body: { produkt_id: Number(pid), url, sklep: new URL(url).hostname, cena_brutto: cena, ilosc_jm: il,
+        wysylka_brutto: $("#n-wys").value === "" ? null : Number($("#n-wys").value), zrodlo: "recznie", pewnosc: "pewne" }, naglowki: { Prefer: "return=representation" } });
+      if (!Array.isArray(w) || !w.length) throw new Error("Baza nie zapisała ceny (brak uprawnień). Potrzebny jest kod MFA.");
+      await pobierzCennik(); rysuj(); cnOtworzProdukt(pid); pokaz("Zapisano cenę ze sklepu. Automat będzie ją odświeżał co noc.");
+    } catch (er) { b.textContent = /duplicate|409/.test(er.message) ? "Ten link jest już zapisany dla tego produktu." : er.message; b.hidden = false; bt.disabled = false; bt.textContent = "Zapisz"; }
+  };
+}
+async function cnNetUsun(x) {
+  if (x.dataset.pewne !== "1") { x.dataset.pewne = "1"; x.textContent = "Na pewno?"; return; }
+  x.disabled = true;
+  try {
+    const w = await zapytanie(`/rest/v1/ceny_internetowe?id=eq.${encodeURIComponent(x.dataset.cnNetUsun)}&select=id`, { metoda: "DELETE", naglowki: { Prefer: "return=representation" } });
+    if (!Array.isArray(w) || w.length !== 1) throw new Error("Baza nie usunęła linku (brak uprawnień).");
+    const pid = cnProdukt; await pobierzCennik(); rysuj(); cnOtworzProdukt(pid); pokaz("Usunięto link ze sklepu.");
+  } catch (er) { pokaz(er.message); x.disabled = false; }
 }
 
 // ---------------------------------------------------------------- nowa cena: wniosek + od razu zatwierdzenie (Marek z MFA)
@@ -853,6 +913,9 @@ document.addEventListener("click", e => {
   if ((x = g("[data-cn-edytuj-dost]")) && !x.disabled) return cnFormDostawcy(CN.dost.find(d => String(d.id) === x.dataset.cnEdytujDost));
   if ((x = g("[data-cn-cena]")) && !x.disabled) return cnFormCeny(x.dataset.cnCena);
   if ((x = g("[data-cn-dodaj-pd]")) && !x.disabled) return cnFormPowiazania(x.dataset.cnDodajPd);
+  if ((x = g("[data-cn-net-dodaj]")) && !x.disabled) return cnFormNet(x.dataset.cnNetDodaj);
+  if ((x = g("[data-cn-net-usun]")) && !x.disabled) return cnNetUsun(x);
+  if (g("[data-cn-net-filtr]")) { e.preventDefault(); cnTrend = "net"; cnZakl = "produkty"; return rysuj(); }
   if ((x = g("[data-cn-edytuj-prod]")) && !x.disabled) return cnFormProduktu(cnProd(x.dataset.cnEdytujProd));
   if ((x = g("[data-cn-nowy-prod]")) && !x.disabled) return cnFormProduktu();
   if ((x = g("[data-cn-nowy-dost]")) && !x.disabled) return cnFormDostawcy();
