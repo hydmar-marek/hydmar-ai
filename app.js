@@ -179,8 +179,9 @@ const IKONY = {
   oferty: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
   kalendarz: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   realizacje: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M21 17l-5-5-8 7"/>',
-  cennik: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>'};
-const MENU = [["pulpit", "Pulpit"], ["klienci", "Klienci"], ["oferty", "Oferty"], ["kalendarz", "Kalendarz"], ["realizacje", "Realizacje"], ["cennik", "Cennik"]];
+  cennik: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+  zakupy: '<path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>'};
+const MENU = [["pulpit", "Pulpit"], ["klienci", "Klienci"], ["oferty", "Oferty"], ["kalendarz", "Kalendarz"], ["realizacje", "Realizacje"], ["cennik", "Cennik"], ["zakupy", "Zakupy"]];
 function uruchomPanel() {
   const em = esc(claims().email || "");
   $("#ekran").innerHTML = `<div class="app"><nav class="side" aria-label="Menu główne">
@@ -205,7 +206,7 @@ function pulpit() {
   <div class="figs"><div class="card fig1 hero"><span>Klienci w bazie</span><b>${K.length}</b><small>aktywni</small></div><div class="card fig1"><span>Nowi w tym miesiącu</span><b>${ten}</b><small>${teraz.toLocaleDateString("pl-PL", { month: "long" })}</small></div><div class="card fig1"><span>Bez zgody RODO</span><b style="color:${bezRodo ? "var(--warn)" : "inherit"}">${bezRodo}</b><small>${bezRodo ? "do uzupełnienia" : "wszystko w porządku"}</small></div></div>
   ${kalPulpit()}
   <div class="two"><section class="card"><h2>Ostatnio dodani klienci</h2><ul class="mini">${K.slice(0, 5).map(k => wiersz(k, false)).join("") || '<li class="note">Brak klientów.</li>'}</ul><p style="margin:6px 0 10px"><a href="#klienci" style="color:var(--cu2);font-weight:600">Wszyscy klienci →</a></p></section>
-  <section class="card"><h2>Na skróty</h2><ul class="mini steps"><li><a href="#kalendarz" style="color:var(--cu2);font-weight:600">Kalendarz →</a></li><li><a href="#oferty" style="color:var(--cu2);font-weight:600">Oferty i wyceny →</a></li><li><a href="#cennik" style="color:var(--cu2);font-weight:600">Cennik materiałów →</a></li><li><a href="#klienci" style="color:var(--cu2);font-weight:600">Klienci →</a></li></ul></section></div>`;
+  <section class="card"><h2>Na skróty</h2><ul class="mini steps"><li><a href="#kalendarz" style="color:var(--cu2);font-weight:600">Kalendarz →</a></li><li><a href="#oferty" style="color:var(--cu2);font-weight:600">Oferty i wyceny →</a></li><li><a href="#cennik" style="color:var(--cu2);font-weight:600">Cennik materiałów →</a></li><li><a href="#zakupy" style="color:var(--cu2);font-weight:600">Centrum zakupów →</a></li><li><a href="#klienci" style="color:var(--cu2);font-weight:600">Klienci →</a></li></ul></section></div>`;
 }
 function klienci() {
   const q = szukaj.trim().toLowerCase();
@@ -225,12 +226,13 @@ function rysuj() {
   else if (widok === "cennik") m.innerHTML = cennik();
   else if (widok === "realizacje") m.innerHTML = realizacjeWidok();
   else if (widok === "kalendarz") m.innerHTML = kalendarz();
+  else if (widok === "zakupy") m.innerHTML = zakupyWidok();
   else m.innerHTML = `<div class="head"><div><h1>${esc(MENU.find(x => x[0] === widok)[1])}</h1><p>Moduł w przygotowaniu</p></div></div><div class="card soon"><h2>Wkrótce</h2><p class="note" style="font-size:15px">${OPISY[widok]}</p></div>`;
   document.querySelectorAll("#nav a").forEach(a => a.dataset.v === widok ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
 }
 async function trasa(pobierz) {
   const h = location.hash.slice(1); widok = MENU.some(x => x[0] === h) ? h : "pulpit";
-  if (pobierz) { try { await pobierzKlientow(); if (widok === "oferty") await pobierzOferty(); if (widok === "cennik") await pobierzCennik(); if (widok === "realizacje") await rzOdswiezListe(); if (widok === "kalendarz" || widok === "pulpit") await Promise.all([kalPobierz(), widok === "kalendarz" && !O.length ? pobierzOferty() : null, widok === "kalendarz" && !RZ.length ? rzPobierz() : null]); } catch (e) { pokaz(e.message); } }
+  if (pobierz) { try { await pobierzKlientow(); if (widok === "oferty") await pobierzOferty(); if (widok === "cennik") await pobierzCennik(); if (widok === "zakupy") await pobierzZakupy(); if (widok === "realizacje") await rzOdswiezListe(); if (widok === "kalendarz" || widok === "pulpit") await Promise.all([kalPobierz(), widok === "kalendarz" && !O.length ? pobierzOferty() : null, widok === "kalendarz" && !RZ.length ? rzPobierz() : null]); } catch (e) { pokaz(e.message); } }
   rysuj();
 }
 
@@ -313,7 +315,7 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => { const id = e.target.id; if (id === "szukaj" || id === "cn-szukaj") { if (id === "szukaj") szukaj = e.target.value; else cnSzukaj = e.target.value; const p = e.target.selectionStart; rysuj(); const s = $("#" + id); s.focus(); s.setSelectionRange(p, p); } });
 document.addEventListener("keydown", e => { if (e.key === "Escape") zamknij(); });
 window.addEventListener("hashchange", () => { ofertaId = null; rzId = null; trasa(true); });
-const odswiezJesliWidoczny = () => { if (S && $("#main") && document.visibilityState === "visible" && !$("#sheet").classList.contains("on") && !ofertaId && !rzBlokada() && !kalPrzeciaganie) trasa(true); };
+const odswiezJesliWidoczny = () => { if (S && $("#main") && document.visibilityState === "visible" && !$("#sheet").classList.contains("on") && !ofertaId && !rzBlokada() && !kalPrzeciaganie && !(widok === "zakupy" && ZK && Date.now() - zkCzas < 300000)) trasa(true); };
 document.addEventListener("visibilitychange", odswiezJesliWidoczny);
 setInterval(odswiezJesliWidoczny, 30000);
 
@@ -1610,6 +1612,325 @@ function start() {
   if (b) { $("#ekran").innerHTML = `<div class="wejscie"><div class="card"><h1>Panel zatrzymany</h1><p class="err">${esc(b)}</p></div></div>`; return; }
   if (S) poZalogowaniu(); else ekranLogowania();
 }
+// ================================================================ CENTRUM ZAKUPOW I OSZCZEDNOSCI
+// Narzedzie do decyzji: tylko czyta cennik (CN), faktury KSeF i ceny z internetu. Jedyny zapis to lista zakupowa
+// (tabela zakupy_lista, P18, tylko Marek z MFA). Niczego nie zamawia i nie zmienia cen w cenniku ani w ofertach.
+// Oszczednosci: POTENCJALNE (gdyby kupowac jak przez ostatnie 12 mies., ale taniej) liczone osobno od FAKTYCZNYCH
+// (pozycje listy oznaczone "kupione": cena odniesienia z chwili decyzji minus cena zaplacona; potwierdzone faktura KSeF, jesli jest).
+let ZK = null, zkCzas = 0, zkEdycja = null, zkZakl = "centrum", zkFiltr = "podwyzki", zkSzukaj = "", zkMies = "";
+const ZK_PROG = 10;                       // "duza podwyzka" i "taniej w internecie" od 10% (decyzja Marka)
+const zkDzis = () => new Date().toISOString().slice(0, 10);
+const zkOdDaty = dni => new Date(Date.now() - dni * 864e5).toISOString().slice(0, 10);
+const proc = v => (v > 0 ? "+" : "") + v.toLocaleString("pl-PL", { maximumFractionDigits: 1 }) + "%";
+const zl0 = v => Number(v || 0).toLocaleString("pl-PL", { maximumFractionDigits: 0 }) + " zł";
+const MIES = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"];
+const zkMiesN = m => { const [r, n] = m.split("-"); return MIES[+n - 1] + " " + r; };
+
+async function pobierzZakupy() {
+  await pobierzCennik();
+  const [fakt, poz] = await Promise.all([
+    zapytanie("/rest/v1/faktury_zakupowe?select=id,dostawca_id,data,suma_netto,numer"),
+    zapytanie("/rest/v1/faktury_pozycje?select=id,faktura_id,dopasowany_pd_id,ilosc,cena_netto,wartosc_netto,decyzja")]);
+  let lista = [], listaBlad = "";
+  try { lista = await zapytanie("/rest/v1/zakupy_lista?select=*&order=utworzono.desc") || []; } catch (e) { listaBlad = e.message; }
+  ZK = { fakt: fakt || [], poz: poz || [], lista, listaBlad }; zkCzas = Date.now();
+  zkLicz();
+}
+// zakupy z faktur w jednostce bazowej produktu (cena / przelicznik), najnowsze pierwsze
+function zkLicz() {
+  const F = {}; for (const f of ZK.fakt) F[f.id] = f;
+  const pdW = {}; for (const x of CN.pd) pdW[x.id] = x;
+  const zak = {};   // produkt_id -> [{data, dost, pd, cena, ilosc, wart}]
+  for (const p of ZK.poz) {
+    const pd = pdW[p.dopasowany_pd_id], f = F[p.faktura_id]; if (!pd || !f || p.decyzja === "pomin" || !(Number(p.ilosc) > 0)) continue;
+    const prz = Number(pd.przelicznik || 1);
+    (zak[pd.produkt_id] = zak[pd.produkt_id] || []).push({ data: f.data, dost: pd.dostawca_id, pd: pd.id, cena: Number(p.cena_netto) / prz, ilosc: Number(p.ilosc) * prz, wart: Number(p.wartosc_netto) });
+  }
+  const od12 = zkOdDaty(365), A = {};
+  for (const [pid, l] of Object.entries(zak)) {
+    l.sort((a, b) => String(b.data).localeCompare(String(a.data)));
+    const ost = l[0], pop = l.find(z => z.data < ost.data && Math.abs(z.cena - ost.cena) >= 0.005) || null;
+    const r12 = l.filter(z => z.data >= od12), min = l.reduce((m, z) => z.data >= od12 && (!m || z.cena < m.cena) ? z : m, null);
+    A[pid] = { pid, zak: l, ost, pop, min: min || ost, zm: pop && pop.cena > 0 ? 100 * (ost.cena - pop.cena) / pop.cena : 0,
+      ilosc12: r12.reduce((s, z) => s + z.ilosc, 0), wart12: r12.reduce((s, z) => s + z.wart, 0), razy12: r12.length,
+      sredniaIlosc: r12.length ? r12.reduce((s, z) => s + z.ilosc, 0) / r12.length : ost.ilosc };
+  }
+  ZK.A = A;
+  // ten sam produkt (ten sam rekord w cenniku: polaczony recznie albo po EAN) z aktualna cena u >= 2 dostawcow
+  ZK.wielu = [];
+  const akt = {}; for (const a of CN.akt) (akt[a.produkt_id] = akt[a.produkt_id] || []).push(a);
+  for (const [pid, l] of Object.entries(akt)) {
+    const dost = [...new Map(l.sort((a, b) => Number(a.cena_jm_bazowa) - Number(b.cena_jm_bazowa)).map(a => [String(a.dostawca_id), a])).values()];
+    if (dost.length < 2) continue;
+    const naj = dost[0], an = A[pid], placono = an ? an.ost.cena : null;
+    const osz = an && placono > Number(naj.cena_jm_bazowa) && String(an.ost.dost) !== String(naj.dostawca_id) ? (placono - Number(naj.cena_jm_bazowa)) * an.ilosc12 : 0;
+    ZK.wielu.push({ pid, dost, naj, an, placono, osz });
+  }
+  ZK.wielu.sort((a, b) => b.osz - a.osz);
+  // taniej w internecie (ta sama regula co znacznik w cenniku); koszt calkowity dla typowej ilosci z ostatnich zakupow, z wysylka
+  ZK.net = [];
+  for (const p of CN.prod) {
+    if (!p.aktywny || !cnNetTaniej(p.id)) continue;
+    const c = cnNetNaj(p.id), n = cnNajlepsza(p.id), an = A[p.id];
+    const ilosc = Math.max(1, Math.ceil(an ? an.sredniaIlosc : 1));
+    const netJm = cnNetJm(c) / (1 + VAT_ZAKUPU / 100), wys = Number(c.wysylka_brutto || 0) / (1 + VAT_ZAKUPU / 100);
+    const hurt = Number(n.cena_jm_bazowa) * ilosc, internet = netJm * ilosc + wys;
+    const osz12 = an ? Math.max(0, (Number(n.cena_jm_bazowa) - netJm) * an.ilosc12 - wys * an.razy12) : 0;
+    ZK.net.push({ p, c, n, an, ilosc, netJm, wys, hurt, internet, roznica: hurt - internet, procent: hurt > 0 ? 100 * (internet - hurt) / hurt : 0, osz12 });
+  }
+  ZK.net.sort((a, b) => b.roznica - a.roznica);
+  // faktyczne oszczednosci z listy: tylko pozycje "kupione"; potwierdzenie faktura KSeF tego dostawcy po dacie decyzji
+  ZK.fakt12 = ZK.fakt.filter(f => f.data >= od12);
+  ZK.real = ZK.lista.filter(l => l.status === "kupione" && l.cena_odniesienia_netto != null).map(l => {
+    let cena = Number(l.cena_wybrana_netto), potw = null;
+    if (l.zrodlo === "dostawca" && l.pd_id) {
+      const od = String(l.data_decyzji || l.utworzono).slice(0, 10);
+      const f = ((A[l.produkt_id] || {}).zak || []).filter(z => String(z.pd) === String(l.pd_id) && z.data >= od).sort((a, b) => String(a.data).localeCompare(String(b.data)))[0];
+      if (f) { cena = f.cena; potw = f.data; }
+    }
+    const wys = Number(l.wysylka_netto || 0), kwota = (Number(l.cena_odniesienia_netto) - cena) * Number(l.ilosc) - wys;
+    return { l, cena, potw, kwota, mies: String(l.kupiono || l.data_decyzji || "").slice(0, 7) };
+  });
+}
+const zkPotencjalne = () => ZK.wielu.reduce((s, w) => s + w.osz, 0) + ZK.net.reduce((s, n) => s + n.osz12, 0);
+const zkPodwyzki = (prog = 0.5, dni = 9999) => Object.values(ZK.A).filter(a => a.pop && a.zm >= prog && a.ost.data >= zkOdDaty(dni));
+const zkWplyw = a => (a.ost.cena - (a.pop ? a.pop.cena : a.ost.cena)) * Math.max(a.ilosc12, a.ost.ilosc);
+const zkLink = (zakl, t) => `<a href="#zakupy" data-zk-zakl="${zakl}" style="color:var(--cu2);font-weight:600">${t}</a>`;
+const zkDoListy = (pid, extra = "") => `<button class="btn" data-zk-dodaj="${esc(pid)}" ${extra} ${aal2() && !ZK.listaBlad ? "" : "disabled title=\"Wymaga kodu MFA\""}>+ Do listy</button>`;
+
+function zakupyWidok() {
+  if (!ZK) return `<div class="ladowanie">Pobieranie danych zakupowych…</div>`;
+  const naListe = ZK.lista.filter(l => l.status === "do_kupienia" || l.status === "zamowione").length;
+  const zakl = [["centrum", "Centrum"], ["ceny", "Ceny"], ["dostawcy", "Dostawcy"], ["internet", "Internet" + (ZK.net.length ? ` (${ZK.net.length})` : "")], ["lista", "Lista" + (naListe ? ` (${naListe})` : "")], ["wydatki", "Wydatki"], ["oszczednosci", "Oszczędności"]];
+  const tresc = { centrum: zkCentrum, ceny: zkCeny, dostawcy: zkDostawcy, internet: zkInternet, lista: zkLista, wydatki: zkWydatki, oszczednosci: zkOszczednosci }[zkZakl] || zkCentrum;
+  return `${pasekMfa()}<div class="head"><div><h1>Centrum zakupów</h1><p>${ZK.fakt.length} faktur KSeF · ${Object.keys(ZK.A).length} kupowanych produktów · decyzje podejmujesz Ty – nic nie jest zamawiane ani zmieniane automatycznie</p></div><button class="btn p" data-zk-dodaj="" ${aal2() && !ZK.listaBlad ? "" : "disabled title=\"Wymaga kodu MFA\""}>+ Do listy zakupów</button></div>
+  <div class="bar"><div class="seg zk-seg" role="group" aria-label="Widok zakupów">${zakl.map(([v, t]) => `<button data-zk-zakl="${v}" aria-pressed="${zkZakl === v}">${t}</button>`).join("")}</div><button class="btn" data-odswiez>Odśwież</button></div>
+  ${tresc()}`;
+}
+
+// ---------------------------------------------------------------- 7. CENTRUM (panel glowny)
+function zkCentrum() {
+  const pot = zkPotencjalne(), duze = zkPodwyzki(ZK_PROG, 60).sort((a, b) => zkWplyw(b) - zkWplyw(a));
+  const real = ZK.real.reduce((s, r) => s + r.kwota, 0), mies = zkDzis().slice(0, 7), realM = ZK.real.filter(r => r.mies === mies).reduce((s, r) => s + r.kwota, 0);
+  const czeka = ZK.lista.filter(l => l.status === "do_kupienia" && (Date.now() - new Date(l.utworzono)) > 7 * 864e5).length;
+  const bezZrodla = ZK.lista.filter(l => l.status === "do_kupienia" && !l.zrodlo).length;
+  const wn = cnOczekujace().length;
+  const uwaga = [
+    ...duze.slice(0, 5).map(a => `<li><b>${esc(bezFikc(cnProd(a.pid).nazwa))}</b> podrożał ${proc(a.zm)} u ${esc(bezFikc(cnDost(a.ost.dost)))} (${zl(a.pop.cena)} → ${zl(a.ost.cena)}, ${esc(a.ost.data)})</li>`),
+    wn ? `<li><b>${wn} ${wn === 1 ? "zmiana ceny czeka" : "zmian cen czeka"}</b> na Twoją decyzję w <a href="#cennik" style="color:var(--cu2);font-weight:600">Cenniku</a></li>` : "",
+    czeka ? `<li><b>${czeka}</b> poz. na liście zakupów czeka ponad tydzień</li>` : "",
+    bezZrodla ? `<li><b>${bezZrodla}</b> poz. na liście bez wybranego dostawcy</li>` : ""].filter(Boolean);
+  const dostRank = zkRankingDostawcow().filter(d => d.wspolne > 0).sort((a, b) => b.najtanszy / b.wspolne - a.najtanszy / a.wspolne).slice(0, 4);
+  return `<div class="figs"><div class="card fig1 hero"><span>Możliwa oszczędność</span><b>${zl0(pot)}</b><small>potencjalna, przy zakupach jak przez ostatnie 12 mies.</small></div>
+   <div class="card fig1"><span>Podrożało ≥${ZK_PROG}% (60 dni)</span><b style="color:${duze.length ? "var(--warn)" : "inherit"}">${duze.length}</b><small>${zkLink("ceny", "Analiza cen →")}</small></div>
+   <div class="card fig1"><span>Taniej w internecie</span><b>${ZK.net.length}</b><small>${zkLink("internet", "Sprawdź oferty →")}</small></div>
+   <div class="card fig1"><span>Zaoszczędzone faktycznie</span><b style="color:${real < 0 ? "var(--warn)" : "inherit"}">${zl0(real)}</b><small>w tym ${MIES[new Date().getMonth()]}: ${zl0(realM)}</small></div></div>
+  <section class="card zk-sek"><h2>Wymaga uwagi</h2>${uwaga.length ? `<ul class="zk-ul">${uwaga.join("")}</ul>` : `<p class="note">Nic pilnego – brak dużych podwyżek i zaległych zakupów.</p>`}</section>
+  <div class="two"><section class="card zk-sek"><h2>Gdzie kupić taniej</h2>${ZK.net.length ? `<ul class="zk-ul">${ZK.net.slice(0, 5).map(n => `<li><b>${esc(bezFikc(n.p.nazwa))}</b> – ${esc(n.c.sklep)}: ${proc(n.procent)} z wysyłką (${zl(n.internet)} zamiast ${zl(n.hurt)} netto za ${liczba(n.ilosc)} ${esc(n.p.jm_bazowa)})</li>`).join("")}</ul>` : `<p class="note">Żaden produkt nie jest teraz o ${ZK_PROG}% tańszy w internecie.</p>`}<p>${zkLink("internet", "Wszystkie oferty →")}</p></section>
+   <section class="card zk-sek"><h2>Gdzie przepłacamy</h2>${ZK.wielu.filter(w => w.osz > 0).length ? `<ul class="zk-ul">${ZK.wielu.filter(w => w.osz > 0).slice(0, 5).map(w => `<li><b>${esc(bezFikc(cnProd(w.pid).nazwa))}</b>: kupujesz u ${esc(bezFikc(cnDost(w.an.ost.dost)))} po ${zl(w.placono)}, u ${esc(bezFikc(cnDost(w.naj.dostawca_id)))} ${zl(w.naj.cena_jm_bazowa)} – ok. ${zl0(w.osz)}/rok</li>`).join("")}</ul>` : `<p class="note">Brak produktów, za które płacisz więcej niż u innego Twojego dostawcy.</p>`}<p>${zkLink("dostawcy", "Porównanie dostawców →")}</p></section></div>
+  <div class="two"><section class="card zk-sek"><h2>Najkorzystniejsi dostawcy</h2>${dostRank.length ? `<ul class="zk-ul">${dostRank.map(d => `<li><b>${esc(bezFikc(d.nazwa))}</b> – najtańszy w ${d.najtanszy} z ${d.wspolne} wspólnych produktów · wydatki 12 mies. ${zl0(d.wydatki)}</li>`).join("")}</ul>` : `<p class="note">Za mało wspólnych produktów u kilku dostawców, żeby je uczciwie porównać. Największe wydatki: ${zkRankingDostawcow().slice(0, 3).map(d => esc(bezFikc(d.nazwa)) + " " + zl0(d.wydatki)).join(", ")}.</p>`}<p>${zkLink("dostawcy", "Ranking dostawców →")}</p></section>
+   <section class="card zk-sek"><h2>Lista zakupów</h2>${zkListaSkrot()}<p>${zkLink("lista", "Otwórz listę →")}</p></section></div>`;
+}
+
+// ---------------------------------------------------------------- 1. ANALIZA CEN
+function zkCeny() {
+  const q = zkSzukaj.trim().toLowerCase();
+  let l = Object.values(ZK.A).filter(a => cnProd(a.pid));
+  if (zkFiltr === "podwyzki") l = l.filter(a => a.pop && a.zm >= 0.5);
+  else if (zkFiltr === "duze") l = l.filter(a => a.pop && a.zm >= ZK_PROG);
+  else if (zkFiltr === "obnizki") l = l.filter(a => a.pop && a.zm <= -0.5);
+  if (q) l = l.filter(a => bezFikc(cnProd(a.pid).nazwa).toLowerCase().includes(q));
+  l.sort(zkFiltr === "obnizki" ? (a, b) => zkWplyw(a) - zkWplyw(b) : zkFiltr === "wszystkie" ? (a, b) => b.wart12 - a.wart12 : (a, b) => zkWplyw(b) - zkWplyw(a));
+  const f = [["podwyzki", "Podwyżki"], ["duze", `Podwyżki ≥${ZK_PROG}%`], ["obnizki", "Obniżki"], ["wszystkie", "Wszystkie"]];
+  return `<div class="bar"><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="zk-szukaj" type="search" placeholder="Szukaj produktu…" value="${esc(zkSzukaj)}" aria-label="Szukaj produktu"></label>
+   <div class="seg" role="group" aria-label="Filtr cen">${f.map(([v, t]) => `<button data-zk-filtr="${v}" aria-pressed="${zkFiltr === v}">${t}</button>`).join("")}</div></div>
+  <p class="note">Ceny netto za jednostkę z cennika, z faktur KSeF. Kolejność: wg wpływu na koszty (zmiana ceny × ilość kupiona w 12 mies.).</p>
+  <div class="card list"><div class="lh lh-zk"><span>Produkt</span><span>Ostatnia cena</span><span>Poprzednia</span><span>Zmiana</span><span>Najniższa 12 mies.</span><span></span></div>
+  ${l.slice(0, 200).map(a => { const p = cnProd(a.pid);
+    return `<div class="row row-zk"><span class="who"><b>${esc(bezFikc(p.nazwa))}</b><small>${esc(bezFikc(cnDost(a.ost.dost)))} · kupiono ${a.razy12}× w 12 mies. (${liczba(Math.round(a.ilosc12 * 100) / 100)} ${esc(p.jm_bazowa)})</small></span>
+     <span class="kw">${zl(a.ost.cena)}<small>${esc(a.ost.data)}</small></span><span class="kw">${a.pop ? zl(a.pop.cena) + `<small>${esc(a.pop.data)}</small>` : "–"}</span>
+     <span class="kw">${a.pop ? `<em class="trend ${a.zm > 0 ? "gora" : "dol"}">${a.zm > 0 ? "▲" : "▼"} ${Math.abs(a.zm).toLocaleString("pl-PL", { maximumFractionDigits: 1 })}%</em>` : "–"}</span>
+     <span class="kw">${zl(a.min.cena)}<small>${esc(bezFikc(cnDost(a.min.dost)))}</small></span><span>${zkDoListy(a.pid)}</span></div>`; }).join("") || `<div class="empty">Brak produktów dla tego filtra.</div>`}</div>
+  ${l.length > 200 ? `<p class="note">Pokazano 200 z ${l.length} – zawęź wyszukiwaniem.</p>` : ""}`;
+}
+
+// ---------------------------------------------------------------- 2. PORÓWNANIE DOSTAWCÓW
+function zkRankingDostawcow() {
+  const od = zkOdDaty(365), R = {};
+  for (const d of CN.dost) R[d.id] = { id: d.id, nazwa: d.nazwa, aktywny: d.aktywny, wydatki: 0, faktur: 0, produkty: new Set(), podwyzki: 0, wspolne: 0, najtanszy: 0 };
+  for (const f of ZK.fakt) if (f.data >= od && R[f.dostawca_id]) { R[f.dostawca_id].wydatki += Number(f.suma_netto || 0); R[f.dostawca_id].faktur++; }
+  for (const a of Object.values(ZK.A)) for (const z of a.zak) if (z.data >= od && R[z.dost]) R[z.dost].produkty.add(a.pid);
+  for (const a of zkPodwyzki(0.5, 365)) if (R[a.ost.dost]) R[a.ost.dost].podwyzki++;
+  for (const w of ZK.wielu) { for (const d of w.dost) if (R[d.dostawca_id]) R[d.dostawca_id].wspolne++; if (R[w.naj.dostawca_id]) R[w.naj.dostawca_id].najtanszy++; }
+  return Object.values(R).filter(r => r.faktur || r.wspolne).sort((a, b) => b.wydatki - a.wydatki);
+}
+function zkDostawcy() {
+  const rank = zkRankingDostawcow();
+  return `<section class="card zk-sek"><h2>Te same produkty u różnych dostawców</h2>
+  <p class="note">Tylko produkty, które w cenniku są jednym rekordem z cenami od kilku dostawców (połączone ręcznie albo rozpoznane po kodzie EAN) – identyczność towaru jest pewna. Ceny netto w jednostce z cennika (przelicznik opakowań uwzględniony). Hurtownie nie podają kosztu dostawy – nie jest doliczany.</p>
+  ${ZK.wielu.length ? `<div class="list"><div class="lh lh-zkd"><span>Produkt</span><span>Ceny u dostawców</span><span>Ostatnio kupione</span><span>Możliwa oszczędność / rok</span><span></span></div>${ZK.wielu.map(w => { const p = cnProd(w.pid);
+    return `<div class="row row-zkd"><span class="who"><b>${esc(bezFikc(p.nazwa))}</b><small>${esc(p.jm_bazowa)}</small></span>
+     <span class="c">${w.dost.map((d, i) => `${i ? "" : "<b>"}${esc(bezFikc(cnDost(d.dostawca_id)))}: ${zl(d.cena_jm_bazowa)}${i ? "" : " (najtaniej)</b>"}`).join("<br>")}</span>
+     <span class="kw">${w.an ? zl(w.placono) + `<small>${esc(bezFikc(cnDost(w.an.ost.dost)))}, ${esc(w.an.ost.data)}</small>` : "–"}</span>
+     <span class="kw">${w.osz > 0 ? `<b style="color:var(--ok,#2f7d4f)">${zl(w.osz)}</b><small>potencjalnie</small>` : "–"}</span><span>${zkDoListy(w.pid)}</span></div>`; }).join("")}</div>` : `<p class="empty">Na razie żaden produkt nie ma aktualnej ceny u dwóch dostawców. Pojawią się tu same, gdy kupisz ten sam towar (z kodem EAN) w innej hurtowni.</p>`}</section>
+  <section class="card zk-sek"><h2>Ranking dostawców (12 mies.)</h2><div class="list"><div class="lh lh-zkr"><span>Dostawca</span><span>Wydatki netto</span><span>Faktur</span><span>Produktów</span><span>Podwyżek</span><span>Najtańszy we wspólnych</span></div>
+  ${rank.map(r => `<div class="row row-zkr"><span class="who"><b>${esc(bezFikc(r.nazwa))}</b>${r.aktywny ? "" : "<small>dostawca kosztowy</small>"}</span><span class="kw">${zl(r.wydatki)}</span><span class="kw">${r.faktur}</span><span class="kw">${r.produkty.size}</span><span class="kw">${r.podwyzki || "–"}</span><span class="kw">${r.wspolne ? r.najtanszy + " z " + r.wspolne : "–"}</span></div>`).join("") || `<div class="empty">Brak faktur.</div>`}</div></section>`;
+}
+
+// ---------------------------------------------------------------- 3. ZAKUPY INTERNETOWE (na bazie cen z cennika P12)
+function zkInternet() {
+  return `<p class="note">Produkty co najmniej ${ZK_PROG}% tańsze w sklepie internetowym niż najtańsza cena zakupu w Twoich hurtowniach (ta sama reguła co znacznik 🌐 w Cenniku; linki dodajesz i sprawdzasz w karcie produktu w Cenniku). Koszt całkowity: typowa ilość z Twoich zakupów + wysyłka, netto (VAT ${VAT_ZAKUPU}% odliczasz).</p>
+  ${ZK.net.length ? `<div class="card list"><div class="lh lh-zkn"><span>Produkt / sklep</span><span>Ilość</span><span>Hurtownia</span><span>Internet z wysyłką</span><span>Różnica</span><span></span></div>${ZK.net.map(n => `<div class="row row-zkn">
+    <span class="who"><b>${esc(bezFikc(n.p.nazwa))}</b><small><a href="${esc(n.c.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--cu2)">${esc(n.c.sklep)} ↗</a>${n.c.pewnosc === "prawdopodobne" ? " · odpowiednik" : ""} · sprawdzono ${esc(String(n.c.sprawdzono).slice(0, 10))}</small></span>
+    <span class="kw">${liczba(n.ilosc)} ${esc(n.p.jm_bazowa)}</span><span class="kw">${zl(n.hurt)}<small>${esc(bezFikc(cnDost(n.n.dostawca_id)))}</small></span>
+    <span class="kw">${zl(n.internet)}<small>${n.wys ? "w tym wysyłka " + zl(n.wys) : "bez kosztu wysyłki"} · brutto ${zl(n.internet * (1 + VAT_ZAKUPU / 100))}</small></span>
+    <span class="kw"><b style="color:${n.roznica > 0 ? "var(--ok,#2f7d4f)" : "var(--warn)"}">${n.roznica > 0 ? "−" + zl(n.roznica) : "+" + zl(-n.roznica)}</b><small>${proc(n.procent)}${n.roznica <= 0 ? " – wysyłka zjada zysk" : ""}</small></span>
+    <span>${zkDoListy(n.p.id, `data-zk-net="${esc(n.c.id)}"`)}</span></div>`).join("")}</div>` : `<div class="card"><p class="empty">Żaden produkt nie jest teraz o ${ZK_PROG}% tańszy w internecie. Linki do sklepów dodajesz w Cenniku (karta produktu → „Ceny w internecie”), a automat co noc sprawdza ceny.</p></div>`}`;
+}
+
+// ---------------------------------------------------------------- 5. WYDATKI
+function zkWydatki() {
+  const M = {}; for (const f of ZK.fakt) { const m = String(f.data).slice(0, 7); (M[m] = M[m] || { suma: 0, d: {} }); M[m].suma += Number(f.suma_netto || 0); M[m].d[f.dostawca_id] = (M[m].d[f.dostawca_id] || 0) + Number(f.suma_netto || 0); }
+  const mies = Object.keys(M).sort().reverse(); if (!zkMies || !M[zkMies]) zkMies = mies[0] || "";
+  const i = mies.indexOf(zkMies), poprz = mies[i + 1], m = M[zkMies] || { suma: 0, d: {} }, p = poprz ? M[poprz] : null;
+  const maks = Math.max(1, ...mies.slice(0, 12).map(x => M[x].suma));
+  const dost = Object.entries(m.d).sort((a, b) => b[1] - a[1]);
+  const prod = Object.values(ZK.A).filter(a => cnProd(a.pid) && a.razy12);
+  const zm = (a, b) => b ? `<em class="trend ${a > b ? "gora" : "dol"}">${a > b ? "▲" : "▼"} ${Math.abs(100 * (a - b) / b).toLocaleString("pl-PL", { maximumFractionDigits: 0 })}%</em>` : "";
+  return `<div class="two"><section class="card zk-sek"><h2>Wydatki miesięczne (netto, faktury KSeF)</h2><div class="zk-wykres">${mies.slice(0, 12).reverse().map(x => `<button class="zk-sl ${x === zkMies ? "on" : ""}" data-zk-mies="${x}" title="${esc(zkMiesN(x))}: ${zl(M[x].suma)}"><span style="height:${Math.max(2, 100 * M[x].suma / maks)}%"></span><small>${x.slice(5)}</small></button>`).join("")}</div>
+    <p class="note">Kliknij słupek, żeby zobaczyć miesiąc.</p></section>
+   <section class="card zk-sek"><h2>${esc(zkMiesN(zkMies || "2026-01"))}</h2><p style="font:700 28px/1.2 'Inter Tight',sans-serif;margin:4px 0">${zl(m.suma)} ${p ? zm(m.suma, p.suma) : ""}</p><p class="note">${p ? `poprzedni miesiąc (${esc(zkMiesN(poprz))}): ${zl(p.suma)}` : "brak poprzedniego miesiąca"}</p></section></div>
+  <section class="card zk-sek"><h2>Dostawcy w miesiącu: ${esc(zkMiesN(zkMies || "2026-01"))}</h2><div class="list"><div class="lh lh-zkw"><span>Dostawca</span><span>Wydatki</span><span>Poprzedni miesiąc</span><span>Zmiana</span></div>
+   ${dost.map(([id, v]) => `<div class="row row-zkw"><span class="who"><b>${esc(bezFikc(cnDost(id)))}</b></span><span class="kw">${zl(v)}</span><span class="kw">${p && p.d[id] ? zl(p.d[id]) : "–"}</span><span class="kw">${p && p.d[id] ? zm(v, p.d[id]) : p ? "nowy" : "–"}</span></div>`).join("") || `<div class="empty">Brak faktur w tym miesiącu.</div>`}</div></section>
+  <div class="two"><section class="card zk-sek"><h2>Największe koszty (12 mies.)</h2><ol class="zk-ol">${prod.slice().sort((a, b) => b.wart12 - a.wart12).slice(0, 10).map(a => `<li><span>${esc(bezFikc(cnProd(a.pid).nazwa))}</span><b>${zl(a.wart12)}</b></li>`).join("")}</ol></section>
+   <section class="card zk-sek"><h2>Najczęściej kupowane (12 mies.)</h2><ol class="zk-ol">${prod.slice().sort((a, b) => b.razy12 - a.razy12 || b.wart12 - a.wart12).slice(0, 10).map(a => `<li><span>${esc(bezFikc(cnProd(a.pid).nazwa))}</span><b>${a.razy12}×</b></li>`).join("")}</ol></section></div>`;
+}
+
+// ---------------------------------------------------------------- 4. LISTA ZAKUPOWA
+// propozycja najkorzystniejszego zrodla: najtanszy dostawca vs najtansza dostepna oferta internetowa (koszt z wysylka dla tej ilosci)
+function zkPropozycja(pid, ilosc) {
+  const n = cnNajlepsza(pid), c = cnNetNaj(pid), o = [];
+  if (n) o.push({ zrodlo: "dostawca", pd_id: n.pd_id, nazwa: bezFikc(cnDost(n.dostawca_id)), cena: Number(n.cena_jm_bazowa), wys: 0 });
+  if (c) o.push({ zrodlo: "internet", cena_internetowa_id: c.id, nazwa: c.sklep, sklep: c.sklep, url: c.url, cena: cnNetJm(c) / (1 + VAT_ZAKUPU / 100), wys: Number(c.wysylka_brutto || 0) / (1 + VAT_ZAKUPU / 100) });
+  return o.sort((a, b) => (a.cena * ilosc + a.wys) - (b.cena * ilosc + b.wys))[0] || null;
+}
+function zkOpcje(pid) {
+  const o = CN.akt.filter(a => String(a.produkt_id) === String(pid)).map(a => ({ zrodlo: "dostawca", pd_id: a.pd_id, nazwa: bezFikc(cnDost(a.dostawca_id)), cena: Number(a.cena_jm_bazowa), wys: 0, info: "cena z " + a.data_ceny }));
+  for (const c of ((CN.net && CN.net[pid]) || [])) if (c.dostepny !== false) o.push({ zrodlo: "internet", cena_internetowa_id: c.id, nazwa: c.sklep, sklep: c.sklep, url: c.url, cena: cnNetJm(c) / (1 + VAT_ZAKUPU / 100), wys: Number(c.wysylka_brutto || 0) / (1 + VAT_ZAKUPU / 100), info: "sprawdzono " + String(c.sprawdzono).slice(0, 10) });
+  return o.sort((a, b) => a.cena + a.wys - (b.cena + b.wys));
+}
+const zkOdniesienie = pid => { const a = ZK.A[pid]; if (a) return { cena: a.ost.cena, dost: a.ost.dost }; const n = cnNajlepsza(pid); return n ? { cena: Number(n.cena_jm_bazowa), dost: n.dostawca_id } : { cena: null, dost: null }; };
+const zkZrodloNazwa = l => l.zrodlo === "dostawca" ? bezFikc(cnDost((cnPd(l.pd_id) || {}).dostawca_id)) : l.zrodlo === "internet" ? l.sklep : null;
+function zkListaSkrot() {
+  const akt = ZK.lista.filter(l => l.status === "do_kupienia" || l.status === "zamowione");
+  if (ZK.listaBlad) return `<p class="note">Lista zakupów jeszcze niedostępna (${esc(ZK.listaBlad)}).</p>`;
+  if (!akt.length) return `<p class="note">Lista jest pusta. Dodawaj produkty przyciskiem „+ Do listy”.</p>`;
+  const war = akt.reduce((s, l) => s + Number(l.cena_wybrana_netto || 0) * Number(l.ilosc) + Number(l.wysylka_netto || 0), 0);
+  return `<p style="margin:4px 0"><b>${akt.length}</b> poz. · do kupienia ${akt.filter(l => l.status === "do_kupienia").length}, zamówione ${akt.filter(l => l.status === "zamowione").length} · ok. ${zl(war)} netto</p>`;
+}
+function zkLista() {
+  if (ZK.listaBlad) return `<div class="card"><p class="empty">Lista zakupów jest niedostępna: ${esc(ZK.listaBlad)}</p></div>`;
+  const akt = ZK.lista.filter(l => l.status === "do_kupienia" || l.status === "zamowione"), ed = aal2() ? "" : "disabled title=\"Wymaga kodu MFA\"";
+  const G = {}; for (const l of akt) { const k = l.zrodlo ? zkZrodloNazwa(l) : "Nie wybrano dostawcy"; (G[k] = G[k] || []).push(l); }
+  const grupy = Object.entries(G).sort((a, b) => a[0] === "Nie wybrano dostawcy" ? 1 : b[0] === "Nie wybrano dostawcy" ? -1 : a[0].localeCompare(b[0], "pl"));
+  const wiersz = l => { const p = cnProd(l.produkt_id) || { nazwa: "produkt " + l.produkt_id, jm_bazowa: "" }, pr = l.zrodlo ? null : zkPropozycja(l.produkt_id, Number(l.ilosc));
+    const cena = l.zrodlo ? Number(l.cena_wybrana_netto) : pr && pr.cena, war = cena != null ? cena * Number(l.ilosc) + Number((l.zrodlo ? l.wysylka_netto : pr && pr.wys) || 0) : null;
+    const odn = l.cena_odniesienia_netto != null ? Number(l.cena_odniesienia_netto) : null, osz = odn != null && cena != null ? (odn - cena) * Number(l.ilosc) - Number((l.zrodlo ? l.wysylka_netto : pr && pr.wys) || 0) : null;
+    const kod = l.zrodlo === "dostawca" ? (cnPd(l.pd_id) || {}).kod_dostawcy : "";
+    return `<div class="row row-zkl"><span class="who"><b>${esc(bezFikc(p.nazwa))}</b><small>${liczba(l.ilosc)} ${esc(p.jm_bazowa)}${kod ? " · kod " + esc(kod) : ""}${l.status === "zamowione" ? " · <b>zamówione</b>" : ""}${l.notatka ? " · " + esc(l.notatka) : ""}${!l.zrodlo && pr ? ` · proponuję: ${esc(pr.nazwa)}` : ""}</small></span>
+     <span class="kw">${cena != null ? zl(cena) : "brak ceny"}<small>${l.zrodlo === "internet" && l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--cu2)">sklep ↗</a>` : "za jm"}</small></span>
+     <span class="kw">${war != null ? zl(war) : "–"}<small>${osz != null && Math.abs(osz) >= 0.01 ? (osz > 0 ? "taniej o " + zl(osz) : "drożej o " + zl(-osz)) + " wzgl. ostatniego zakupu" : "jak ostatnio"}</small></span>
+     <span class="akcje"><button class="btn" data-zk-edytuj="${esc(l.id)}" ${ed}>Zmień</button>${l.status === "do_kupienia" ? `<button class="btn" data-zk-status="zamowione" data-id-l="${esc(l.id)}" ${ed}>Zamówione</button>` : ""}<button class="btn p" data-zk-status="kupione" data-id-l="${esc(l.id)}" ${ed}>Kupione</button></span></div>`; };
+  const sumaG = l => l.reduce((s, x) => { const pr = x.zrodlo ? null : zkPropozycja(x.produkt_id, Number(x.ilosc)); const c = x.zrodlo ? Number(x.cena_wybrana_netto) : pr && pr.cena; return s + (c != null ? c * Number(x.ilosc) + Number((x.zrodlo ? x.wysylka_netto : pr && pr.wys) || 0) : 0); }, 0);
+  return `<p class="note">Lista do przygotowania zamówień – nic nie jest wysyłane do hurtowni. „Kopiuj zamówienie” kopiuje gotową listę (kody, ilości) do wklejenia w e-mail lub SMS. „Kupione” zapisuje decyzję do raportu oszczędności.</p>
+  ${grupy.length ? grupy.map(([k, l]) => `<section class="card zk-sek"><div class="zk-gh"><h2>${esc(k)}</h2><span class="kw">${zl(sumaG(l))} netto</span>${k !== "Nie wybrano dostawcy" ? `<button class="btn" data-zk-kopiuj="${esc(k)}">Kopiuj zamówienie</button>` : ""}</div><div class="list">${l.map(wiersz).join("")}</div></section>`).join("") : `<div class="card"><p class="empty">Lista jest pusta. Dodaj produkt przyciskiem „+ Do listy zakupów” albo z zakładek Ceny, Dostawcy, Internet.</p></div>`}
+  ${ZK.lista.filter(l => l.status === "kupione" || l.status === "anulowane").length ? `<p class="note">Kupione i anulowane pozycje są w zakładce ${zkLink("oszczednosci", "Oszczędności → historia decyzji")}.</p>` : ""}`;
+}
+function zkFormularz(pid, lid, netId) {
+  const l = lid ? ZK.lista.find(x => String(x.id) === String(lid)) : null; pid = l ? l.produkt_id : pid; zkEdycja = l ? l.id : null;
+  const prod = CN.prod.filter(p => p.aktywny), a = ZK.A[pid];
+  const opcje = pid ? zkOpcje(pid) : [], il = l ? Number(l.ilosc) : a ? Math.max(1, Math.ceil(a.sredniaIlosc)) : 1;
+  const wybr = l ? (l.zrodlo === "dostawca" ? "d" + l.pd_id : l.zrodlo === "internet" ? "i" + l.cena_internetowa_id : "") : netId ? "i" + netId : "";
+  otworz(l ? "Pozycja listy zakupów" : "Dodaj do listy zakupów", `<form class="fl" id="form-zk" novalidate>
+   ${pid ? `<p class="info" style="margin:0"><b>${esc(bezFikc((cnProd(pid) || {}).nazwa))}</b>${a ? `<br>Ostatni zakup: ${zl(a.ost.cena)} / ${esc(cnProd(pid).jm_bazowa)} u ${esc(bezFikc(cnDost(a.ost.dost)))} (${esc(a.ost.data)})` : ""}</p><input type="hidden" id="zk-pid" value="${esc(pid)}">`
+     : `<label>Produkt<input id="zk-prod" list="zk-prod-l" placeholder="Zacznij pisać nazwę…" autocomplete="off"><datalist id="zk-prod-l">${prod.map(p => `<option value="${esc(bezFikc(p.nazwa))} #${p.id}">`).join("")}</datalist></label>`}
+   <label>Ilość${pid ? " (" + esc(cnProd(pid).jm_bazowa) + ")" : ""}<input id="zk-il" type="number" min="0.001" step="any" value="${il}"></label>
+   ${pid ? `<fieldset class="zk-opcje"><legend>Gdzie kupić (ceny netto za jednostkę)</legend><label class="zk-op"><input type="radio" name="zk-zr" value="" ${wybr ? "" : "checked"}> Zdecyduję później</label>
+     ${opcje.map(o => { const v = o.zrodlo === "dostawca" ? "d" + o.pd_id : "i" + o.cena_internetowa_id; return `<label class="zk-op"><input type="radio" name="zk-zr" value="${v}" ${v === wybr ? "checked" : ""}> <b>${esc(o.nazwa)}</b> ${zl(o.cena)}${o.wys ? " + wysyłka " + zl(o.wys) : ""} <small>${esc(o.info)}</small></label>`; }).join("") || `<p class="note">Brak cen dla tego produktu.</p>`}</fieldset>` : ""}
+   <label>Notatka<input id="zk-not" maxlength="500" value="${esc(l ? l.notatka || "" : "")}" placeholder="np. na kotłownię u Kowalskiego"></label>
+   <p class="blad" id="blad" role="alert"></p></form>`,
+   `${l ? `<button class="btn" data-zk-status="anulowane" data-id-l="${esc(l.id)}" style="margin-right:auto">Usuń z listy</button>` : ""}<button class="btn" data-close>Anuluj</button><button class="btn p" id="zk-ok" ${aal2() ? "" : "disabled title=\"Wymaga kodu MFA\""}>${l ? "Zapisz" : "Dodaj"}</button>`);
+  if (!pid) $("#zk-prod").addEventListener("change", e => { const m = String(e.target.value).match(/#(\d+)$/); if (m) zkFormularz(m[1]); });
+}
+async function zkZapisz(lid) {
+  const l = lid ? ZK.lista.find(x => String(x.id) === String(lid)) : null;
+  const pid = $("#zk-pid") ? $("#zk-pid").value : null, il = Number($("#zk-il").value), b = $("#blad");
+  if (!pid) return b.textContent = "Wybierz produkt z listy podpowiedzi.";
+  if (!(il > 0)) return b.textContent = "Podaj ilość większą od zera.";
+  const v = (document.querySelector("input[name=zk-zr]:checked") || {}).value || "", o = zkOpcje(pid).find(x => (x.zrodlo === "dostawca" ? "d" + x.pd_id : "i" + x.cena_internetowa_id) === v);
+  const odn = zkOdniesienie(pid);
+  const body = { ilosc: il, notatka: $("#zk-not").value.trim() || null, zrodlo: o ? o.zrodlo : null, pd_id: o && o.pd_id || null, cena_internetowa_id: o && o.cena_internetowa_id || null,
+    sklep: o && o.sklep || null, url: o && o.url || null, cena_wybrana_netto: o ? Math.round(o.cena * 10000) / 10000 : null, wysylka_netto: o && o.wys ? Math.round(o.wys * 100) / 100 : null };
+  if (!l) Object.assign(body, { produkt_id: Number(pid), cena_odniesienia_netto: odn.cena != null ? Math.round(odn.cena * 10000) / 10000 : null, dostawca_odniesienia_id: odn.dost });
+  $("#zk-ok").disabled = true;
+  try {
+    await zapytanie(l ? `/rest/v1/zakupy_lista?id=eq.${encodeURIComponent(l.id)}` : "/rest/v1/zakupy_lista", { metoda: l ? "PATCH" : "POST", body, naglowki: { Prefer: "return=minimal" } });
+    zamknij(); await zkOdswiezListe(); pokaz(l ? "Zapisano zmiany na liście." : "Dodano do listy zakupów.");
+  } catch (e) { b.textContent = e.message; $("#zk-ok").disabled = false; }
+}
+async function zkOdswiezListe() { ZK.lista = await zapytanie("/rest/v1/zakupy_lista?select=*&order=utworzono.desc") || []; zkLicz(); rysuj(); }
+async function zkUstawStatus(lid, status) {
+  const l = ZK.lista.find(x => String(x.id) === String(lid)); if (!l) return;
+  if (status === "kupione" && !l.zrodlo) { zkFormularz(null, lid); return $("#blad").textContent = "Zanim oznaczysz jako kupione, wybierz, gdzie kupiłeś (żeby policzyć oszczędność)."; }
+  const stary = l.status;
+  try {
+    await zapytanie(`/rest/v1/zakupy_lista?id=eq.${encodeURIComponent(lid)}`, { metoda: "PATCH", body: { status }, naglowki: { Prefer: "return=minimal" } });
+    zamknij(); await zkOdswiezListe();
+    pokaz({ kupione: "Oznaczono jako kupione – trafi do raportu oszczędności.", zamowione: "Oznaczono jako zamówione.", anulowane: "Usunięto z listy." }[status] || "Zapisano.",
+      async () => { await zapytanie(`/rest/v1/zakupy_lista?id=eq.${encodeURIComponent(lid)}`, { metoda: "PATCH", body: { status: stary }, naglowki: { Prefer: "return=minimal" } }); await zkOdswiezListe(); });
+  } catch (e) { pokaz(e.message); }
+}
+async function zkKopiuj(grupa) {
+  const l = ZK.lista.filter(x => (x.status === "do_kupienia" || x.status === "zamowione") && x.zrodlo && zkZrodloNazwa(x) === grupa);
+  const t = `Zamówienie HYDMAR – ${grupa} (${new Date().toLocaleDateString("pl-PL")})\n` + l.map((x, i) => { const p = cnProd(x.produkt_id) || {}, pd = cnPd(x.pd_id) || {};
+    const jm = pd.jm_dostawcy || p.jm_bazowa, il = pd.przelicznik && Number(pd.przelicznik) !== 1 ? Math.ceil(Number(x.ilosc) / Number(pd.przelicznik)) : Number(x.ilosc);
+    return `${i + 1}. ${bezFikc(pd.nazwa_u_dostawcy || p.nazwa)}${pd.kod_dostawcy ? " [" + pd.kod_dostawcy + "]" : ""} – ${liczba(il)} ${jm}${x.url ? " – " + x.url : ""}`; }).join("\n");
+  try { await navigator.clipboard.writeText(t); pokaz("Skopiowano zamówienie (" + l.length + " poz.) – wklej w e-mail lub SMS."); }
+  catch (e) { otworz("Zamówienie – " + grupa, `<textarea rows="12" style="width:100%" readonly>${esc(t)}</textarea>`, `<button class="btn p" data-close>Zamknij</button>`); }
+}
+
+// ---------------------------------------------------------------- 6. RAPORT OSZCZĘDNOŚCI
+function zkOszczednosci() {
+  const pot = zkPotencjalne(), potD = ZK.wielu.reduce((s, w) => s + w.osz, 0), potN = ZK.net.reduce((s, n) => s + n.osz12, 0);
+  const real = ZK.real, suma = real.reduce((s, r) => s + r.kwota, 0), potw = real.filter(r => r.potw).reduce((s, r) => s + r.kwota, 0);
+  const M = {}; for (const r of real) { (M[r.mies] = M[r.mies] || { kw: 0, n: 0 }); M[r.mies].kw += r.kwota; M[r.mies].n++; }
+  const hist = ZK.lista.filter(l => l.status !== "do_kupienia").sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  const ST = { zamowione: "zamówione", kupione: "kupione", anulowane: "anulowane" };
+  return `<div class="figs"><div class="card fig1"><span>Potencjalne (nie zrealizowane)</span><b>${zl0(pot)}</b><small>tańszy dostawca ${zl0(potD)} · internet ${zl0(potN)} – przy zakupach jak przez ostatnie 12 mies.</small></div>
+   <div class="card fig1 hero"><span>Faktyczne (zrealizowane)</span><b>${zl0(suma)}</b><small>${real.length} zakupów z listy · w tym potwierdzone fakturą KSeF: ${zl0(potw)}</small></div></div>
+  <p class="note">Faktyczna oszczędność = (cena odniesienia – cena zapłacona) × ilość – wysyłka. Cena odniesienia to ostatnia cena zakupu w chwili decyzji. Jeśli w KSeF jest już faktura od wybranego dostawcy, liczona jest cena z faktury. Zakup drożej niż ostatnio daje kwotę ujemną – nic nie jest ukrywane.</p>
+  <div class="two"><section class="card zk-sek"><h2>Miesięcznie (faktyczne)</h2>${Object.keys(M).length ? `<ol class="zk-ol">${Object.keys(M).sort().reverse().map(m => `<li><span>${esc(zkMiesN(m))} · ${M[m].n} zakupów</span><b style="color:${M[m].kw < 0 ? "var(--warn)" : "inherit"}">${zl(M[m].kw)}</b></li>`).join("")}</ol>` : `<p class="note">Jeszcze brak zakupów oznaczonych na liście jako „kupione”.</p>`}</section>
+   <section class="card zk-sek"><h2>Skąd potencjalne oszczędności</h2><ol class="zk-ol">${[...ZK.wielu.filter(w => w.osz > 0).map(w => [bezFikc(cnProd(w.pid).nazwa) + " → " + bezFikc(cnDost(w.naj.dostawca_id)), w.osz]), ...ZK.net.filter(n => n.osz12 > 0).map(n => [bezFikc(n.p.nazwa) + " → " + n.c.sklep, n.osz12])].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, v]) => `<li><span>${esc(t)}</span><b>${zl(v)}</b></li>`).join("") || `<li class="note">Brak tańszych ofert.</li>`}</ol></section></div>
+  <section class="card zk-sek"><h2>Historia decyzji zakupowych</h2>${hist.length ? `<div class="list"><div class="lh lh-zkh"><span>Produkt</span><span>Decyzja</span><span>Gdzie</span><span>Cena / odniesienie</span><span>Oszczędność</span></div>${hist.map(l => { const r = real.find(x => x.l.id === l.id), p = cnProd(l.produkt_id) || {};
+    return `<div class="row row-zkh"><span class="who"><b>${esc(bezFikc(p.nazwa || "produkt " + l.produkt_id))}</b><small>${liczba(l.ilosc)} ${esc(p.jm_bazowa || "")}${l.notatka ? " · " + esc(l.notatka) : ""}</small></span><span class="c">${ST[l.status]} ${esc(String(l.kupiono || l.data_decyzji || l.updated_at || "").slice(0, 10))}</span><span class="c">${esc(zkZrodloNazwa(l) || "–")}</span>
+     <span class="kw">${r ? zl(r.cena) : l.cena_wybrana_netto != null ? zl(l.cena_wybrana_netto) : "–"}<small>${l.cena_odniesienia_netto != null ? "było " + zl(l.cena_odniesienia_netto) : ""}</small></span>
+     <span class="kw">${r ? `<b style="color:${r.kwota < 0 ? "var(--warn)" : "inherit"}">${zl(r.kwota)}</b><small>${r.potw ? "faktura KSeF " + esc(r.potw) : "bez faktury"}</small>` : "–"}</span></div>`; }).join("")}</div>` : `<p class="note">Brak decyzji – pojawią się po oznaczeniu pozycji listy jako zamówione, kupione albo usunięte.</p>`}</section>`;
+}
+
+document.addEventListener("click", e => {
+  if (widok !== "zakupy") return;
+  const g = s => e.target.closest(s); let x;
+  if ((x = g("[data-zk-zakl]"))) { e.preventDefault(); zkZakl = x.dataset.zkZakl; window.scrollTo(0, 0); rysuj(); const a = document.querySelector(".zk-seg [aria-pressed=true]"); if (a) a.scrollIntoView({ inline: "center", block: "nearest" }); return; }
+  if ((x = g("[data-zk-filtr]"))) { zkFiltr = x.dataset.zkFiltr; return rysuj(); }
+  if ((x = g("[data-zk-mies]"))) { zkMies = x.dataset.zkMies; return rysuj(); }
+  if ((x = g("[data-zk-dodaj]")) && !x.disabled) return zkFormularz(x.dataset.zkDodaj || null, null, x.dataset.zkNet || null);
+  if ((x = g("[data-zk-edytuj]")) && !x.disabled) return zkFormularz(null, x.dataset.zkEdytuj);
+  if ((x = g("[data-zk-status]")) && !x.disabled) return zkUstawStatus(x.dataset.idL, x.dataset.zkStatus);
+  if ((x = g("[data-zk-kopiuj]"))) return zkKopiuj(x.dataset.zkKopiuj);
+  if ((x = g("#zk-ok")) && !x.disabled) { e.preventDefault(); return zkZapisz(zkEdycja); }
+});
+document.addEventListener("input", e => { if (e.target.id !== "zk-szukaj") return; zkSzukaj = e.target.value; const p = e.target.selectionStart; rysuj(); const s = $("#zk-szukaj"); s.focus(); s.setSelectionRange(p, p); });
+
 start();
 }
 
@@ -1617,3 +1938,4 @@ start();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
+
