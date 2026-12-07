@@ -567,7 +567,7 @@ document.addEventListener("click", e => {
 // Ceny zakupu sa tylko dopisywane (historia zostaje). Nowa cena idzie przez wniosek: zglos_zmiane_ceny(),
 // potem zatwierdz_wniosek() (tylko Marek z MFA) - wpis trafia do ceny_zakupu i dziennika zmian.
 // Produkty, dostawcy i powiazania kodow hurtowni: zapis tylko kolumn, na ktore pozwalaja uprawnienia bazy.
-let CN = null, cnZakl = "produkty", cnSzukaj = "", cnKat = "", cnProdukt = null, cnHist = {};
+let CN = null, cnZakl = "produkty", cnSzukaj = "", cnKat = "", cnTrend = "", cnProdukt = null, cnHist = {};
 const ZRODLO = { faktura: "Faktura", oferta_hurtowni: "Oferta hurtowni", internet: "Internet", recznie: "Ręcznie", korekta: "Korekta" };
 const RODZ_PROD = { material: "Materiał", urzadzenie: "Urządzenie", narzedzie: "Narzędzie", chemia: "Chemia" };
 const GRUPY = { kociol: "Kocioł", pompa_ciepla: "Pompa ciepła", zasobnik_bufor: "Zasobnik / bufor", inne_urzadzenie: "Inne urządzenie" };
@@ -586,11 +586,27 @@ async function pobierzCennik() {
     zapytanie("/rest/v1/v_cena_aktualna?select=pd_id,produkt_id,dostawca_id,cena_id,data_ceny,cena_jm_dostawcy,cena_jm_bazowa,wiek_dni"),
     zapytanie("/rest/v1/wnioski_zmian?select=id,rodzaj,dane_przed,dane_po,uzasadnienie,zglosil,status,utworzono,wygasa,decyzja_kto,decyzja_kiedy,komentarz&rodzaj=eq.nowa_cena"),
     zapytanie("/rest/v1/jednostki?select=kod,opis")]);
+  // trend ceny: aktualna cena dostawcy vs ostatnia INNA cena wczesniej (historia z faktur; ceny poprawione korekta pomijamy)
+  let hist = [];
+  try { hist = await zapytanie("/rest/v1/ceny_zakupu?select=id,produkt_dostawcy_id,data_ceny,cena_netto,korekta_do_id") || []; } catch (e) {}
   CN = { prod: (prod || []).sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl")), kat: (kat || []).sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl")),
          dost: (dost || []).sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl")), pd: pd || [], akt: akt || [],
          wn: (wn || []).sort((a, b) => String(b.utworzono).localeCompare(String(a.utworzono))), jm: (jm || []).sort((a, b) => a.kod.localeCompare(b.kod, "pl")) };
+  const poprawione = new Set(hist.filter(c => c.korekta_do_id).map(c => String(c.korekta_do_id)));
+  const wgPd = {}; for (const c of hist) if (!poprawione.has(String(c.id))) (wgPd[c.produkt_dostawcy_id] = wgPd[c.produkt_dostawcy_id] || []).push(c);
+  CN.trend = {};
+  for (const a of CN.akt) {
+    const h = (wgPd[a.pd_id] || []).sort((x, y) => String(y.data_ceny).localeCompare(String(x.data_ceny)) || Number(y.id) - Number(x.id));
+    const i = h.findIndex(c => String(c.id) === String(a.cena_id)), teraz = Number(a.cena_jm_dostawcy);
+    const pop = h.slice(i < 0 ? 0 : i + 1).find(c => Math.abs(Number(c.cena_netto) - teraz) >= 0.005);
+    if (pop && Number(pop.cena_netto) > 0) CN.trend[a.pd_id] = { zm: 100 * (teraz - Number(pop.cena_netto)) / Number(pop.cena_netto), poprz: Number(pop.cena_netto), data: pop.data_ceny };
+  }
   cnHist = {}; ostatnie = Date.now();
 }
+// znacznik przy cenie: ▲ podrozal (czerwony) / ▼ potanial (zielony), zmiany ponizej 0,5% pomijamy
+const cnTrendPd = pdId => { const t = CN.trend && CN.trend[pdId]; return t && Math.abs(t.zm) >= 0.5 ? t : null; };
+const cnZnacznik = (pdId, jm) => { const t = cnTrendPd(pdId); if (!t) return "";
+  return `<em class="trend ${t.zm > 0 ? "gora" : "dol"}" title="Poprzednio ${zl(t.poprz)} netto / ${esc(jm || "")} (${esc(t.data)})">${t.zm > 0 ? "▲" : "▼"} ${Math.abs(t.zm).toLocaleString("pl-PL", { maximumFractionDigits: 1 })}%</em>`; };
 const cnDost = id => (CN.dost.find(d => String(d.id) === String(id)) || {}).nazwa || "dostawca nr " + id;
 const cnKatN = id => (CN.kat.find(k => String(k.id) === String(id)) || {}).nazwa || "";
 const cnPd = id => CN.pd.find(x => String(x.id) === String(id));
@@ -617,19 +633,20 @@ function cennik() {
 }
 function cnListaProduktow() {
   const q = cnSzukaj.trim();
-  const zKat = CN.prod.filter(p => !cnKat || String(p.kategoria_id) === cnKat);
+  const zKat = CN.prod.filter(p => (!cnKat || String(p.kategoria_id) === cnKat) && (!cnTrend || (() => { const n = cnNajlepsza(p.id), t = n && cnTrendPd(n.pd_id); return t && (cnTrend === "gora" ? t.zm > 0 : t.zm < 0); })()));
   // madra wyszukiwarka (wyszukiwarka.js): 4-drogowy = 4D, 1" = 1 cal, piec = kociol, poczatki slow, literowki
   const wynikSz = HSzukaj.filtruj(zKat, q, p => [p.nazwa, p.producent, p.ean, cnKatN(p.kategoria_id), ...CN.pd.filter(x => String(x.produkt_id) === String(p.id)).map(x => x.kod_dostawcy + " " + x.nazwa_u_dostawcy)].join(" "));
   const podobne = !wynikSz.trafione.length && wynikSz.podobne.length, lista = podobne ? wynikSz.podobne.slice(0, 60) : wynikSz.trafione;
   return `<div class="bar"><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="cn-szukaj" type="search" placeholder="Szukaj: nazwa, kod hurtowni, producent…" value="${esc(cnSzukaj)}" aria-label="Szukaj produktu"></label>
-   <select id="cn-kat" aria-label="Kategoria" class="sel"><option value="">Wszystkie kategorie</option>${CN.kat.map(k => `<option value="${esc(k.id)}" ${cnKat === String(k.id) ? "selected" : ""}>${esc(k.nazwa)}</option>`).join("")}</select></div>
+   <select id="cn-kat" aria-label="Kategoria" class="sel"><option value="">Wszystkie kategorie</option>${CN.kat.map(k => `<option value="${esc(k.id)}" ${cnKat === String(k.id) ? "selected" : ""}>${esc(k.nazwa)}</option>`).join("")}</select>
+   <select id="cn-trend" aria-label="Zmiana ceny" class="sel"><option value="">Wszystkie ceny</option><option value="gora" ${cnTrend === "gora" ? "selected" : ""}>▲ Podrożały</option><option value="dol" ${cnTrend === "dol" ? "selected" : ""}>▼ Potaniały</option></select></div>
   ${podobne ? `<p class="note" style="margin:0 0 10px">Nie ma dokładnie „${esc(q)}” – pokazuję najbardziej podobne.</p>` : ""}
   <div class="card list"><div class="lh lh-cn lh-cnp"><span>Produkt</span><span>Najtańszy dostawca</span><span>Data ceny</span><span>Netto</span><span>Brutto (23%)</span></div>
   ${lista.map(p => { const n = cnNajlepsza(p.id);
     return `<button class="row row-cn row-cnp" data-cn-prod="${esc(p.id)}"><span class="who"><b>${esc(bezFikc(p.nazwa))}</b><small>${esc([cnKatN(p.kategoria_id), RODZ_PROD[p.rodzaj], p.producent].filter(Boolean).join(" · "))}${p.aktywny ? "" : " · nieaktywny"}</small></span>
      <span class="c">${n ? esc(bezFikc(cnDost(n.dostawca_id))) : "–"}</span>
      <span class="tag ${!n || n.wiek_dni > 90 ? "n" : ""}">${!n ? "brak ceny" : n.wiek_dni > 90 ? n.wiek_dni + " dni" : esc(n.data_ceny)}</span>
-     <span class="kw">${n ? cena4(n.cena_jm_bazowa) + `<small> / ${esc(p.jm_bazowa)}</small>` : "–"}</span>
+     <span class="kw">${n ? cena4(n.cena_jm_bazowa) + `<small> / ${esc(p.jm_bazowa)}</small>` + cnZnacznik(n.pd_id, (cnPd(n.pd_id) || {}).jm_dostawcy) : "–"}</span>
      <span class="kw kw-b">${n ? cena4(brutto(n.cena_jm_bazowa)) + `<small> / ${esc(p.jm_bazowa)}</small>` : "–"}</span></button>`; }).join("") || `<div class="empty">${q ? "Nic nie znaleziono dla „" + esc(cnSzukaj) + "”." : "Brak produktów."}</div>`}</div>`;
 }
 function cnListaDostawcow() {
@@ -667,7 +684,7 @@ async function cnOtworzProdukt(id) {
     return `<div class="pd-blok"><div class="pd-gl"><div><b>${esc(bezFikc(cnDost(x.dostawca_id)))}</b>${n && String(n.pd_id) === String(x.id) ? ` <span class="tag">najtańszy</span>` : ""}
       <small>kod ${esc(x.kod_dostawcy)} · ${esc(x.nazwa_u_dostawcy)}${Number(x.przelicznik) !== 1 || x.jm_dostawcy !== p.jm_bazowa ? ` · 1 ${esc(x.jm_dostawcy)} = ${liczba(x.przelicznik)} ${esc(p.jm_bazowa)}` : ""}</small></div>
       <button class="btn" data-cn-cena="${esc(x.id)}" ${ed}>Nowa cena</button></div>
-      ${a ? `<p class="pd-akt">${zl(a.cena_jm_dostawcy)} netto · ${zl(brutto(a.cena_jm_dostawcy))} brutto / ${esc(x.jm_dostawcy)}${Number(x.przelicznik) !== 1 ? ` · ${cena4(a.cena_jm_bazowa)} netto / ${esc(p.jm_bazowa)}` : ""} <small>od ${esc(a.data_ceny)}</small></p>` : `<p class="pd-akt" style="color:var(--warn)">Brak ceny zakupu</p>`}
+      ${a ? `<p class="pd-akt">${zl(a.cena_jm_dostawcy)} netto ${cnZnacznik(x.id, x.jm_dostawcy)} · ${zl(brutto(a.cena_jm_dostawcy))} brutto / ${esc(x.jm_dostawcy)}${Number(x.przelicznik) !== 1 ? ` · ${cena4(a.cena_jm_bazowa)} netto / ${esc(p.jm_bazowa)}` : ""} <small>od ${esc(a.data_ceny)}</small></p>` : `<p class="pd-akt" style="color:var(--warn)">Brak ceny zakupu</p>`}
       ${h.length ? `<table class="hist"><thead><tr><th>Data</th><th>Netto</th><th>Brutto</th><th>Zmiana</th><th>Źródło</th><th>Zatwierdził</th></tr></thead><tbody>${h.map((c, i) => { const pop = h[i + 1], zm = pop && Number(pop.cena_netto) ? 100 * (Number(c.cena_netto) - Number(pop.cena_netto)) / Number(pop.cena_netto) : null;
         return `<tr><td>${esc(c.data_ceny)}</td><td>${zl(c.cena_netto)}</td><td>${zl(brutto(c.cena_netto))}</td><td>${zm == null ? "–" : (zm > 0 ? "+" : "") + zm.toFixed(1) + "%"}</td><td>${esc(ZRODLO[c.zrodlo] || c.zrodlo)}</td><td>${esc(c.zatwierdzil || "–")}</td></tr>`; }).join("")}</tbody></table>` : ""}</div>`; };
   otworz(bezFikc(p.nazwa), `<dl class="dl"><dt>Kategoria</dt><dd>${esc(cnKatN(p.kategoria_id) || "–")}</dd><dt>Rodzaj</dt><dd>${esc(RODZ_PROD[p.rodzaj] || p.rodzaj)}${p.grupa_urzadzen ? " · " + esc(GRUPY[p.grupa_urzadzen]) : ""}</dd><dt>Jednostka</dt><dd>${esc(p.jm_bazowa)}</dd>
@@ -842,7 +859,7 @@ document.addEventListener("click", e => {
   if ((x = g("[data-cn-zatw]")) && !x.disabled) { x.disabled = true; return cnDecyzja(x.dataset.cnZatw, true); }
   if ((x = g("[data-cn-odrzuc]")) && !x.disabled) return cnDecyzja(x.dataset.cnOdrzuc, false);
 });
-document.addEventListener("change", e => { if (e.target.id === "cn-kat") { cnKat = e.target.value; rysuj(); } });
+document.addEventListener("change", e => { if (e.target.id === "cn-kat") { cnKat = e.target.value; rysuj(); } if (e.target.id === "cn-trend") { cnTrend = e.target.value; rysuj(); } });
 
 // ================================================================ MODUL REALIZACJI
 // Tabele realizacje + realizacje_zdjecia, zdjecia w PRYWATNYM buckecie Storage "realizacje" (podglad przez linki
