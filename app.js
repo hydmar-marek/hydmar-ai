@@ -31,7 +31,25 @@ const claims = () => (S && jwt(S.access)) || {};
 const rola = () => (claims().app_metadata || {}).hydmar_rola || "";
 const aal2 = () => claims().aal === "aal2";
 
-async function zapytanie(sciezka, { metoda = "GET", body, auth = true, naglowki = {} } = {}) {
+// Supabase zwraca najwyzej 1000 wierszy na zapytanie. Gdy przyjdzie pelna porcja, pobieramy wszystko
+// stronami (limit/offset) w stalej kolejnosci - inaczej cennik, ceny i pozycje faktur bylyby uciete.
+const PORCJA = 1000;
+async function zapytanie(sciezka, o = {}) {
+  const j = await zapytanieRaz(sciezka, o);
+  if ((o.metoda || "GET") !== "GET" || !Array.isArray(j) || j.length < PORCJA || /[?&](limit|offset)=/.test(sciezka)) return j;
+  let baza = sciezka + (sciezka.includes("?") ? "&" : "?");
+  if (!/[?&]order=/.test(sciezka)) {
+    const sel = decodeURIComponent((sciezka.match(/[?&]select=([^&]*)/) || [])[1] || "*"), pierwsza = sel === "*" ? "id" : sel.split(",")[0].trim();
+    baza += "order=" + pierwsza + (pierwsza !== "id" && !/\/rest\/v1\/v_/.test(sciezka) ? ",id" : "") + "&";
+  }
+  const wszystko = [];
+  for (let od = 0; od < 200 * PORCJA; od += PORCJA) {
+    const s = await zapytanieRaz(baza + `limit=${PORCJA}&offset=${od}`, o) || [];
+    wszystko.push(...s); if (s.length < PORCJA) break;
+  }
+  return wszystko;
+}
+async function zapytanieRaz(sciezka, { metoda = "GET", body, auth = true, naglowki = {} } = {}) {
   if (auth && S && S.exp - Date.now() / 1000 < 60) await odswiez();
   const h = { apikey: KLUCZ, "Content-Type": "application/json", ...naglowki };
   if (auth && S) h.Authorization = "Bearer " + S.access;
