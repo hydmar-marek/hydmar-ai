@@ -587,7 +587,8 @@ async function pobierzCennik() {
     zapytanie("/rest/v1/wnioski_zmian?select=id,rodzaj,dane_przed,dane_po,uzasadnienie,zglosil,status,utworzono,wygasa,decyzja_kto,decyzja_kiedy,komentarz&rodzaj=eq.nowa_cena"),
     zapytanie("/rest/v1/jednostki?select=kod,opis")]);
   // trend ceny: aktualna cena dostawcy vs ostatnia INNA cena wczesniej (historia z faktur; ceny poprawione korekta pomijamy)
-  let hist = [], net = [];
+  let hist = [], net = [], zak = [];
+  try { zak = await zapytanie("/rest/v1/v_dostawcy_zakupy?select=dostawca_id,faktur,faktur_bez_pozycji,pozycji,produktow_z_faktur,produktow_w_cenniku,ostatnia_faktura") || []; } catch (e) {}
   try { hist = await zapytanie("/rest/v1/ceny_zakupu?select=id,produkt_dostawcy_id,data_ceny,cena_netto,korekta_do_id") || []; } catch (e) {}
   try { net = await zapytanie("/rest/v1/ceny_internetowe?select=id,produkt_id,url,sklep,nazwa_w_sklepie,cena_brutto,ilosc_jm,wysylka_brutto,cena_poprzednia_brutto,dostepny,pewnosc,zrodlo,sprawdzono,blad,uwagi&aktywny=eq.true") || []; } catch (e) {}
   const netWg = {}; for (const c of net) (netWg[c.produkt_id] = netWg[c.produkt_id] || []).push(c);
@@ -595,6 +596,7 @@ async function pobierzCennik() {
          dost: (dost || []).sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl")), pd: pd || [], akt: akt || [],
          wn: (wn || []).sort((a, b) => String(b.utworzono).localeCompare(String(a.utworzono))), jm: (jm || []).sort((a, b) => a.kod.localeCompare(b.kod, "pl")) };
   CN.net = netWg;
+  CN.zak = {}; for (const z of zak) CN.zak[z.dostawca_id] = z;
   const poprawione = new Set(hist.filter(c => c.korekta_do_id).map(c => String(c.korekta_do_id)));
   const wgPd = {}; for (const c of hist) if (!poprawione.has(String(c.id))) (wgPd[c.produkt_dostawcy_id] = wgPd[c.produkt_dostawcy_id] || []).push(c);
   CN.trend = {};
@@ -661,10 +663,19 @@ function cnListaProduktow() {
      <span class="kw">${n ? cena4(n.cena_jm_bazowa) + `<small> / ${esc(p.jm_bazowa)}</small>` + cnZnacznik(n.pd_id, (cnPd(n.pd_id) || {}).jm_dostawcy) : "–"}</span>
      <span class="kw kw-b">${n ? cena4(brutto(n.cena_jm_bazowa)) + `<small> / ${esc(p.jm_bazowa)}</small>` + cnNetZnacznik(p.id, p.jm_bazowa) : "–"}</span></button>`; }).join("") || `<div class="empty">${q ? "Nic nie znaleziono dla „" + esc(cnSzukaj) + "”." : "Brak produktów."}</div>`}</div>`;
 }
+// licznik: produkty kupione u dostawcy na fakturach KSeF (produkt od kilku dostawcow liczy sie u kazdego); w podpowiedzi szczegoly
+function cnDostLicznik(d) {
+  const z = CN.zak && CN.zak[d.id], wCenniku = CN.pd.filter(x => String(x.dostawca_id) === String(d.id)).length;
+  if (!z) return `<span class="kw">${wCenniku} prod.</span>`;
+  const n = Number(z.produktow_z_faktur || 0), reczne = Math.max(0, Number(z.produktow_w_cenniku || 0) - n);
+  const opis = `Faktur KSeF: ${z.faktur}, pozycji: ${z.pozycji}, produktów z faktur: ${n}` + (reczne ? `, dodanych ręcznie/z cennika: ${reczne}` : "")
+    + (Number(z.faktur_bez_pozycji) ? `, faktur czekających na pozycje: ${z.faktur_bez_pozycji}` : "") + (z.ostatnia_faktura ? `, ostatnia faktura: ${z.ostatnia_faktura}` : "");
+  return `<span class="kw" title="${esc(opis)}">${n} prod.<small class="dl">${z.faktur} fakt.${reczne ? ` · +${reczne} z cennika` : ""}${Number(z.faktur_bez_pozycji) ? ` · ⚠ ${z.faktur_bez_pozycji} bez poz.` : ""}</small></span>`;
+}
 function cnListaDostawcow() {
   return `<div class="card list"><div class="lh lh-cn"><span>Dostawca</span><span>NIP</span><span>Status</span><span>Produkty</span></div>
   ${CN.dost.map(d => `<button class="row row-cn" data-cn-dost="${esc(d.id)}"><span class="who"><b>${esc(bezFikc(d.nazwa))}</b><small>rabat domyślny ${liczba(d.rabat_domyslny_proc || 0)}%</small></span>
-   <span class="c">${esc(d.nip || "–")}</span><span class="tag ${d.aktywny ? "" : "n"}">${d.aktywny ? "aktywny" : "nieaktywny"}</span><span class="kw">${CN.pd.filter(x => String(x.dostawca_id) === String(d.id)).length} poz.</span></button>`).join("") || `<div class="empty">Brak dostawców.</div>`}</div>`;
+   <span class="c">${esc(d.nip || "–")}</span><span class="tag ${d.aktywny ? "" : "n"}">${d.aktywny ? "aktywny" : "nieaktywny"}</span>${cnDostLicznik(d)}</button>`).join("") || `<div class="empty">Brak dostawców.</div>`}</div>`;
 }
 function cnOpisWniosku(w) {
   const pd = cnPd(w.dane_po && w.dane_po.pd_id) || {}, p = cnProd(pd.produkt_id) || {};

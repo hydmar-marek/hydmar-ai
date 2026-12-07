@@ -314,3 +314,4 @@ main{padding:28px clamp(16px,3.5vw,44px) 40px;max-width:1240px;width:100%}
 .net-c{display:grid;justify-items:end;gap:2px;text-align:right;white-space:nowrap}
 .net-c .trend{margin:2px 0 0}
 .lnk-btn{min-height:32px;padding:0 10px;font-size:12px;margin-top:4px}
+.row-cn .kw small.dl{display:block;font-size:.8em}
